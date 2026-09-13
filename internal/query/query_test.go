@@ -359,11 +359,15 @@ func TestSearch_DeclarationRanksAboveFileEntry(t *testing.T) {
 	}
 }
 
-// TestSearch_TopLevelRanksAboveMemberInSameTier: a type
-// named Station must not rank below a same-named field or method,
+// TestSearch_TopLevelRanksAboveMemberInSameTier: a
+// type named Station must not rank below a same-named field or method,
 // exported or not — the risk  named explicitly ("find
 // Station returning Station plus seven of its methods is worse than
-// today").
+// today"). Since , this is a tier separation (tier() itself puts a
+// member's exact match below a top-level exact match), not a tie-break
+// within one shared tier — memberRank, tried in , ordered within a
+// tier but could not decide which entries filled the response budget
+// once a tier held more than it.
 func TestSearch_TopLevelRanksAboveMemberInSameTier(t *testing.T) {
 	entries := []entry.Entry{
 		{Name: "Station", Kind: "field", Path: "config.go", Exported: true},
@@ -377,6 +381,48 @@ func TestSearch_TopLevelRanksAboveMemberInSameTier(t *testing.T) {
 	}
 	if got[0].Kind != "type" {
 		t.Errorf("expected the top-level type ranked first, got %s first", got[0].Kind)
+	}
+}
+
+// TestSearch_TopLevelSubstringOutranksMemberExactMatch: this
+// is the case memberRank could not fix. Many unrelated types' fields
+// are all named exactly "station" (tier: member exact match); a
+// different top-level type merely contains "station" as a substring of
+// its own name (tier: top-level substring match). The top-level
+// substring match must still outrank the member exact matches, because
+// it is a real declaration answering the same search, not a tie-break
+// among entries already sharing a tier.
+func TestSearch_TopLevelSubstringOutranksMemberExactMatch(t *testing.T) {
+	entries := []entry.Entry{
+		{Name: "station", Kind: "field", Path: "deployment_config.go", Exported: true},
+		{Name: "station", Kind: "field", Path: "watcher_crate.go", Exported: true},
+		{Name: "StationBootstrap", Kind: "type", Path: "station/bootstrap.go", Exported: true},
+	}
+	got := Search(entries, "Station", nil, "")
+	if len(got) != 3 {
+		t.Fatalf("expected all three to match, got %d: %v", len(got), got)
+	}
+	if got[0].Name != "StationBootstrap" {
+		t.Errorf("expected StationBootstrap (top-level substring match) ranked first, got %s (%s) first", got[0].Name, got[0].Kind)
+	}
+}
+
+// TestSearch_MemberStillWinsWhenItIsTheOnlyMatch: demoting
+// members below top-level declarations must not make a member
+// unreachable when it is genuinely the right — or only — answer. A
+// method whose name matches nothing else in the index must still be
+// returned as the top (and only) result.
+func TestSearch_MemberStillWinsWhenItIsTheOnlyMatch(t *testing.T) {
+	entries := []entry.Entry{
+		{Name: "GetParcelsLengths", Kind: "method", Path: "parcels.go", Exported: true},
+		{Name: "Unrelated", Kind: "type", Path: "other.go", Exported: true},
+	}
+	got := Search(entries, "GetParcelsLengths", nil, "")
+	if len(got) != 1 {
+		t.Fatalf("expected exactly one match, got %d: %v", len(got), got)
+	}
+	if got[0].Name != "GetParcelsLengths" {
+		t.Errorf("expected the method itself, got %s", got[0].Name)
 	}
 }
 

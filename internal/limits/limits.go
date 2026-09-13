@@ -44,7 +44,11 @@ type Config struct {
 //
 // it is a scheduling pressure, not a hard cap: RLIMIT_AS above is what
 // actually protects the host if a heap runs away.
-const defaultHeapLimit = 64 << 20 // 64 MiB
+//
+// GOMEMLIMIT does not fail in that
+// state; it GCs continuously trying to reach a goal already below the
+// heap's own live floor.
+const defaultHeapLimit = 512 << 20 // 512 MiB
 
 // HeapLimit (GOMEMLIMIT) is chosen separately — see its own doc comment
 // below.
