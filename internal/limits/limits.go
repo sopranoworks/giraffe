@@ -48,7 +48,24 @@ type Config struct {
 // GOMEMLIMIT does not fail in that
 // state; it GCs continuously trying to reach a goal already below the
 // heap's own live floor.
-const defaultHeapLimit = 512 << 20 // 512 MiB
+//
+// replaced the decoded-into-a-slice cache
+// with a store read through mmap, specifically so entries stop being
+// GC-owned.
+//
+//   - because it is
+//     not just decode any more: go/parser still builds and discards a
+//     full AST per file (unchanged from before), and the store's own
+//     build now writes (every entry, every file
+//     record, every trigram posting) in one bbolt write transaction,
+//     which is its own real, GC-owned, transient allocation.
+//
+// 384 MiB a real but modest
+// reduction from 512 MiB, bound by the rarer, heavier cold-build path
+// rather than the common warm-query one. Lowering further would help
+// nothing warm and cost the first run (or the run after a large pull,
+// exactly what `prepare` exists to absorb) real time.
+const defaultHeapLimit = 384 << 20 // 384 MiB
 
 // HeapLimit (GOMEMLIMIT) is chosen separately — see its own doc comment
 // below.
