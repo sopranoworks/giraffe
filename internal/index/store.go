@@ -42,7 +42,7 @@ const storeFilename = "store.bolt"
 // scratch, the same convention the old line-oriented cache used for an
 // undecodable line, just cheaper to detect — one key, not a parse
 // failure.
-const schemaVersion = "1"
+const schemaVersion = "2"
 
 var (
 	bucketMeta         = []byte("meta")
@@ -697,12 +697,13 @@ func writeNextID(b *bolt.Bucket, id uint64) error {
 // used by Refresh, which now live in the files bucket instead of
 // alongside every entry,  division of labour: entries and
 // freshness are different concerns) — plus entry.Size and DeclCount
-// , which the old cache never persisted because
-// every caller got them from the same in-memory all slice Refresh had
-// just patched them into. Here, every caller — including the fast,
-// nothing-changed path, which never touches that computation again —
-// reads entries back through this encoding, so these two must round-trip
-// through it too or the fast path would silently serve them as zero.
+// and Line/LineText, none of which the
+// old cache persisted, because every caller used to get them from the
+// same in-memory all slice Refresh had just patched them into. Here,
+// every caller — including the fast, nothing-changed path, which never
+// touches that computation again — reads entries back through this
+// encoding, so these must round-trip through it too or the fast path
+// would silently serve them as zero.
 func encodeEntry(e entry.Entry) []byte {
 	fields := []string{
 		sanitize(e.Path),
@@ -717,19 +718,22 @@ func encodeEntry(e entry.Entry) []byte {
 		sanitize(e.Ext),
 		strconv.FormatInt(e.Size, 10),
 		strconv.Itoa(e.DeclCount),
+		strconv.Itoa(e.Line),
+		sanitize(e.LineText),
 	}
 	return []byte(strings.Join(fields, "\t"))
 }
 
 func decodeEntry(v []byte) (entry.Entry, error) {
 	fields := strings.Split(string(v), "\t")
-	if len(fields) != 12 {
-		return entry.Entry{}, fmt.Errorf("expected 12 tab-separated fields, got %d", len(fields))
+	if len(fields) != 14 {
+		return entry.Entry{}, fmt.Errorf("expected 14 tab-separated fields, got %d", len(fields))
 	}
 	size, err1 := strconv.ParseInt(fields[10], 10, 64)
 	declCount, err2 := strconv.Atoi(fields[11])
-	if err1 != nil || err2 != nil {
-		return entry.Entry{}, fmt.Errorf("malformed Size/DeclCount fields: %q", v)
+	line, err3 := strconv.Atoi(fields[12])
+	if err1 != nil || err2 != nil || err3 != nil {
+		return entry.Entry{}, fmt.Errorf("malformed Size/DeclCount/Line fields: %q", v)
 	}
 	return entry.Entry{
 		Path:      fields[0],
@@ -744,5 +748,7 @@ func decodeEntry(v []byte) (entry.Entry, error) {
 		Ext:       fields[9],
 		Size:      size,
 		DeclCount: declCount,
+		Line:      line,
+		LineText:  fields[13],
 	}, nil
 }
