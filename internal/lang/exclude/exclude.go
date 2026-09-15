@@ -54,7 +54,8 @@ var knownExtensionless = []string{
 // continues.
 //
 // An operator assignment for f's own extension (assignments, from
-// .giraffe/exclude's "ext:<x>" or "ext:<x> lang:<y>" lines
+// LoadExtensions' own "ext:<x>" or "ext:<x> lang:<y>" lines — its own
+// file since , .giraffe/exclude before it
 // ) always wins over the deny list (
 // "a project that wants a .png indexed by name must be able to say
 // so") — checked first, by presence in the map, not by whether its

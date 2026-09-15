@@ -32,7 +32,9 @@ type Entry struct {
 	// Lang is the language's own name ("go", "c++", "python", unmapped
 	// per  — the same treatment kind and scope already get), present
 	// only when it is known: a registered extractor's own name, or an
-	// assignment the operator wrote in .giraffe/exclude.
+	// assignment the operator wrote (index.LoadExtensions — its own
+	// file since , .giraffe/exclude before it
+	//).
 	// "" when neither applies — not a placeholder value.  shipped
 	// "none" as a placeholder;  withdrew it, since it delivered
 	// neither visibility nor a narrowing axis. Absence is itself
