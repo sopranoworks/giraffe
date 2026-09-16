@@ -67,6 +67,27 @@ func TestFilter_Match(t *testing.T) {
 	}
 }
 
+// TestFilter_Match_PathIsSubstringNotPrefix:
+// A value
+// appearing anywhere in the path — not just at its start — now matches.
+func TestFilter_Match_PathIsSubstringNotPrefix(t *testing.T) {
+	f := Filter{"path": {"tailctl"}}
+	middle := entry.Entry{Path: "vendor/src/example.io/tailctl/pkg/cmd/tail/tail.go"}
+	if !f.Match(middle) {
+		t.Error("expected tailctl to match as a substring of a path where it is not the leading segment")
+	}
+	noMatch := entry.Entry{Path: "internal/other/x.go"}
+	if f.Match(noMatch) {
+		t.Error("expected a path containing no occurrence of tailctl not to match")
+	}
+	// A value carrying "/" still behaves like a directory prefix in
+	// practice: it is a substring that happens to include the separator.
+	prefixShaped := Filter{"path": {"vendor/src/example.io/tailctl"}}
+	if !prefixShaped.Match(middle) {
+		t.Error("expected a slash-bearing value to still match the directory it names")
+	}
+}
+
 // TestParse_KindAndScopeAreFilterable: before
 // these were valid, displayed attributes rejected by --query as
 // "not supported" — safe, but broke  paste-ready promise.
@@ -318,17 +339,19 @@ func TestBrowse_HidesUnexportedOutsideItsOwnProject(t *testing.T) {
 }
 
 // TestDiagnoseFilter_ListsEveryAttributeAValueActuallyBelongsTo
-// (revising ):
-// "tailctl" is not a
-// real path in this fixture, but is genuinely real under two other
-// attributes at once (an exact Name, a file entry, and a Project) —
-// reported only the alphabetically-first ("name"), silently hiding the
-// more useful "project" answer that was equally true.  requires both,
-// alphabetical, no ranking between them.
+// (revising ): a value genuinely real under two other
+// attributes at once (an exact Name and a Project) —  reported only
+// the alphabetically-first ("name"), silently hiding the more useful
+// "project" answer that was equally true.  requires both,
+// alphabetical, no ranking between them. The fixture's Path
+// (cmd/x/x.go) deliberately contains no occurrence of "tailctl" at all —
+// made path: a substring match, and the original fixture's
+// cmd/tailctl/tailctl.go would now match path:tailctl directly (see
+// TestFilter_Match_PathIsSubstringNotPrefix), which is a different test.
 func TestDiagnoseFilter_ListsEveryAttributeAValueActuallyBelongsTo(t *testing.T) {
 	entries := []entry.Entry{
-		{Name: "tailctl", Kind: "file", Path: "cmd/tailctl/tailctl.go", Project: "depot", Exported: true},
-		{Name: "Get", Kind: "func", Path: "cmd/x/x.go", Project: "tailctl", Exported: true},
+		{Name: "tailctl", Kind: "file", Path: "cmd/x/x.go", Project: "depot", Exported: true},
+		{Name: "Get", Kind: "func", Path: "cmd/y/y.go", Project: "tailctl", Exported: true},
 	}
 	got := DiagnoseFilter(Slice(entries), Filter{"path": {"tailctl"}})
 	if len(got) != 1 {
@@ -337,6 +360,22 @@ func TestDiagnoseFilter_ListsEveryAttributeAValueActuallyBelongsTo(t *testing.T)
 	want := `"path:tailctl" is wrong - it is in [name, project]`
 	if got[0] != want {
 		t.Errorf("diagnosis = %q, want %q", got[0], want)
+	}
+}
+
+// TestDiagnoseFilter_PathDiagnosisStillFiresWhenNoPathContainsTheValue
+// : the cross-attribute diagnosis for path is not dead — it is
+// unreachable only for a value that some real path happens to contain.
+// A value absent from every path, name, kind, and project still gets
+// the plain "no such path" report.
+func TestDiagnoseFilter_PathDiagnosisStillFiresWhenNoPathContainsTheValue(t *testing.T) {
+	entries := []entry.Entry{{Name: "Retry", Kind: "func", Path: "internal/retry/retry.go", Project: "depot", Exported: true}}
+	got := DiagnoseFilter(Slice(entries), Filter{"path": {"nosuchsubstring"}})
+	if len(got) != 1 {
+		t.Fatalf("expected one diagnosis, got %v", got)
+	}
+	if !strings.Contains(got[0], "no such path") || !strings.Contains(got[0], `"nosuchsubstring"`) {
+		t.Errorf("diagnosis = %q, want a plain \"no such path\" report", got[0])
 	}
 }
 
@@ -376,11 +415,14 @@ func TestDiagnoseFilter_DistinguishesRealEmptyIntersectionFromABadValue(t *testi
 
 // TestDiagnoseFilter_MultipleBadConstraintsEachGetTheirOwnLine (
 // report  "a case with two bad constraints"): path:tailctl
-// (real, under name and project) and lang:cobol (real nowhere) in the
-// same filter each produce their own line, attribute-sorted.
+// (real, under name) and lang:cobol (real nowhere) in the same filter
+// each produce their own line, attribute-sorted. Path is cmd/x/x.go, not
+// cmd/tailctl/tailctl.go, so  substring rule does not make
+// path:tailctl a direct match here — see
+// TestDiagnoseFilter_ListsEveryAttributeAValueActuallyBelongsTo's comment.
 func TestDiagnoseFilter_MultipleBadConstraintsEachGetTheirOwnLine(t *testing.T) {
 	entries := []entry.Entry{
-		{Name: "tailctl", Kind: "file", Path: "cmd/tailctl/tailctl.go", Project: "depot", Exported: true, Lang: "go"},
+		{Name: "tailctl", Kind: "file", Path: "cmd/x/x.go", Project: "depot", Exported: true, Lang: "go"},
 	}
 	got := DiagnoseFilter(Slice(entries), Filter{"path": {"tailctl"}, "lang": {"cobol"}})
 	if len(got) != 2 {
