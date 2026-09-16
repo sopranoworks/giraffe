@@ -17,15 +17,18 @@ const (
 	byteBudget = 2000
 	narrowByN  = 3 // how many groups the truncated section suggests narrowing by
 
-	// declCountThreshold and sizeThreshold gate : a
-	// caller deciding whether to open a file result directly or narrow
-	// it first (with --query, or with grep) wants to know it is unusually
-	// large or holds unusually many declarations — not on every line
-	//, only when the fact would actually change
-	// what happens next.
-	// so neither attribute prints on an ordinary Go file.
+	// declCountThreshold gates declarations: on a file result
+	//: a caller deciding whether to open the file or narrow
+	// it first with --query wants to know when it holds unusually many,
+	// and only then.
+	//
+	// size: has no threshold any more.  set one at 100,000
+	// bytes;
+	// while the decision it exists for — cat the file, or sed the range
+	// a result line names — is one every file result faces. So every
+	// file result carries it: " size:6837" is ten bytes or so, on file
+	// entries only, against a 2,000-byte page.
 	declCountThreshold = 40
-	sizeThreshold      = 100_000 // bytes
 )
 
 // Summary is the evidence carried on the always-present ## index line: it
@@ -394,17 +397,15 @@ func resultLine(e entry.Entry, showProject, showLang bool, extVaries map[string]
 	}
 	// Size and DeclCount are facts about the file, not the declaration
 	// (entry.Entry's own doc comment), so only a Kind==KindFile result
-	// carries them — printing declarations: when the file holds enough
-	// of them to be worth narrowing with --query rather than opening
-	// blind, else size: when the file is large enough that a caller
-	// about to grep it should know first (
-	//only when it changes the decision).
+	// carries them: size: always, since a file result is the one kind
+	// with no line: range and the caller's next move is to read it
+	// whole or not; declarations: when the file holds
+	// enough of them to be worth narrowing with --query rather than
+	// opening blind.
 	if e.Kind == entry.KindFile {
-		switch {
-		case e.DeclCount > declCountThreshold:
+		fmt.Fprintf(&line, " size:%d", e.Size)
+		if e.DeclCount > declCountThreshold {
 			fmt.Fprintf(&line, " declarations:%d", e.DeclCount)
-		case e.Size > sizeThreshold:
-			fmt.Fprintf(&line, " size:%d", e.Size)
 		}
 	}
 	for _, p := range e.Position {
