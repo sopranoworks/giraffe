@@ -804,3 +804,25 @@ func names(entries []entry.Entry) []string {
 	}
 	return out
 }
+
+// TestExactName: the results that print their text
+// under ## source are the declarations named exactly the word,
+// case-insensitively, top-level or member — never a file entry, whose
+// name is a basename and which has no declaration text of its own.
+func TestExactName(t *testing.T) {
+	cases := []struct {
+		e    entry.Entry
+		word string
+		want bool
+	}{
+		{entry.Entry{Name: "Tallies", Kind: "type"}, "tallies", true},
+		{entry.Entry{Name: "Collect", Kind: "method"}, "Collect", true},
+		{entry.Entry{Name: "ShopTallies", Kind: "type"}, "tallies", false},
+		{entry.Entry{Name: "tallies", Kind: entry.KindFile}, "tallies", false},
+	}
+	for _, c := range cases {
+		if got := ExactName(c.e, c.word); got != c.want {
+			t.Errorf("ExactName(%s %s, %q) = %v, want %v", c.e.Kind, c.e.Name, c.word, got, c.want)
+		}
+	}
+}
