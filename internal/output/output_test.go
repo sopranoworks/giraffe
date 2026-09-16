@@ -63,6 +63,24 @@ func TestFormat_LineNumberAndLineTextBothPrint(t *testing.T) {
 	}
 }
 
+// TestFormat_LineIsTheDeclarationsRange: a declaration
+// spanning lines prints line:A-B — the two numbers `sed -n 'A,Bp'`
+// takes — and a one-line declaration prints line:A alone, not A-A.
+func TestFormat_LineIsTheDeclarationsRange(t *testing.T) {
+	entries := []entry.Entry{
+		{Path: "internal/shop/tallies.go", Name: "ShopTallies", Kind: "type", Exported: true, Line: 23, EndLine: 66},
+		{Path: "internal/shop/tallies.go", Name: "itoa", Kind: "func", Exported: false, Scope: "package", Line: 170, EndLine: 170},
+	}
+	s := Summarize(slices.Values(entries), "abc1234", 1, nil, nil, nil, nil)
+	out := Format(s, entries)
+	if !strings.Contains(out, "name:ShopTallies kind:type path:internal/shop/tallies.go line:23-66") {
+		t.Fatalf("expected line:23-66 on the ranged declaration:\n%s", out)
+	}
+	if !strings.Contains(out, "name:itoa kind:func path:internal/shop/tallies.go line:170 ") {
+		t.Fatalf("expected line:170 alone on the one-line declaration:\n%s", out)
+	}
+}
+
 // TestFormat_NoLineForAFileEntry: a generic file
 // entry addresses no specific line — absence is the correct encoding,
 // not a placeholder like line:0.
