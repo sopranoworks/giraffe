@@ -257,7 +257,12 @@ func matchesAny(name string, e entry.Entry, values []string) bool {
 				return true
 			}
 		case "line":
-			if strconv.Itoa(e.Line) == v {
+			// The value a result line prints (entry.Entry.LineRange —
+			// "19-62", or "19" for a one-liner) matches as pasted;
+			// the bare start line matches too, so a caller who read
+			// line:19-62 and typed line:19 is not told the declaration
+			// is not there. A file entry has no line and matches neither.
+			if e.Line > 0 && (e.LineRange() == v || strconv.Itoa(e.Line) == v) {
 				return true
 			}
 		default:
@@ -391,10 +396,20 @@ func visible(e entry.Entry, invocationProject string) bool {
 // since it is weaker evidence of what the caller is looking for), then
 // within a tier declaration-before-file-entry, then
 // exported-before-unexported ( added the scope tie-break,
-// the declaration-versus-file one).  "do not tune further" was
+// the declaration-versus-file one), then shorter-name-first
+// , then name, then path.  "do not tune further" was
 // written when the index held only top-level declarations;  treats
 // it as a calibration to recheck, not a permanent rule, now that
 // members have changed the population it was calibrated against.
+//
+// Shorter name first, within a tier: a substring tier holds every name
+// the word appears in, and the name the word covers more of is the
+// closer match. Before this
+// the tie-break was the name itself, alphabetically, so a page of
+// eight showed whichever substring matches happened to start with A
+// through G.
+// takes it on this ground instead.
+//
 // invocationProject is the project the caller is searching from;
 // package-scope entries outside it are excluded before ranking, not
 // merely ranked low.
@@ -473,6 +488,9 @@ func Search(src Entries, word string, filter Filter, invocationProject string) [
 		}
 		if ri.scope != rj.scope {
 			return ri.scope < rj.scope
+		}
+		if len(ri.e.Name) != len(rj.e.Name) {
+			return len(ri.e.Name) < len(rj.e.Name)
 		}
 		if ri.e.Name != rj.e.Name {
 			return ri.e.Name < rj.e.Name
