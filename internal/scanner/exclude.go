@@ -25,9 +25,16 @@ var defaultExclude = []string{
 	"node_modules/",
 	"testdata/",
 	"examples/",
-	"*_test.go",
 	"*.pb.go",
 }
+
+// "*_test.go" stood here through : a reuse search gets
+// nothing from a generated file, but a test file is not that — it holds
+// real declarations and, since , real call sites, and
+// found the gap it left was load-bearing. Removed in
+// ; a Go test file is now an ordinary candidate, marked
+// by the golang module (entry.Entry.Test, golang.isTestFile) rather
+// than hidden by the scanner.
 
 // GitignoreRule is one exclusion rule discovered from a .gitignore
 // file, scoped to the directory that declared it (

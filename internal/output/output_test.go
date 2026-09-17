@@ -168,6 +168,24 @@ func TestFormat_ScopePackageIsLabelled_ExportedIsImplicit(t *testing.T) {
 	}
 }
 
+// TestFormat_TestIsLabelled_ProductionIsImplicit:
+// the same "only the informative case costs a line" rule as scope
+// above — test:true prints, test:false never does.
+func TestFormat_TestIsLabelled_ProductionIsImplicit(t *testing.T) {
+	entries := []entry.Entry{
+		{Path: "a.go", Name: "Prod", Kind: "func", Exported: true},
+		{Path: "a_test.go", Name: "TestProd", Kind: "func", Exported: true, Test: true},
+	}
+	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil, nil)
+	out := Format(s, entries)
+	if !strings.Contains(out, "name:TestProd kind:func path:a_test.go test:true") {
+		t.Fatalf("expected test:true on the test entry's line:\n%s", out)
+	}
+	if strings.Contains(out, "name:Prod kind:func path:a.go test:") {
+		t.Fatalf("expected no test: attribute on the production entry's line:\n%s", out)
+	}
+}
+
 func TestFormat_UndocumentedReportedByScope(t *testing.T) {
 	entries := []entry.Entry{
 		{Path: "a.go", Name: "A", Kind: "func", Exported: true, Doc: "documented"},
@@ -682,19 +700,21 @@ func TestSummary_StateLines(t *testing.T) {
 	}
 }
 
-// TestFormat_CallersLine: a result with callers prints
-// them under its doc line, path:line each, at most maxCallers with the
-// rest counted; a result with none prints no such line; ## source
-// carries the same line under its header.
+// TestFormat_CallersLine (extended by  for each
+// site's own text): a result with callers prints them under its doc
+// line, one site a line as path:line: text, at most maxCallers with
+// the rest counted; a result with none prints no such block; ## source
+// carries the same block under its header.
 func TestFormat_CallersLine(t *testing.T) {
 	var sites []entry.Call
 	for i := 1; i <= maxCallers+2; i++ {
-		sites = append(sites, entry.Call{Path: "station.go", Name: "Totalize", Line: i})
+		sites = append(sites, entry.Call{Path: "station.go", Name: "Totalize", Line: i, Text: fmt.Sprintf("c.Totalize(%d)", i)})
 	}
 	called := entry.Entry{Path: "m.go", Name: "Totalize", Kind: "method", Exported: true, Doc: "Totalize copies.", Callers: sites}
 	quiet := entry.Entry{Path: "m.go", Name: "Quiet", Kind: "func", Exported: true}
 	out := Format(Summary{Commit: "abc"}, []entry.Entry{called, quiet})
-	want := "  Totalize copies.\n  callers: station.go:1 station.go:2 station.go:3 station.go:4 station.go:5 +2 more\n"
+	want := "  Totalize copies.\n  callers:\n    station.go:1: c.Totalize(1)\n    station.go:2: c.Totalize(2)\n" +
+		"    station.go:3: c.Totalize(3)\n    station.go:4: c.Totalize(4)\n    station.go:5: c.Totalize(5)\n    +2 more\n"
 	if !strings.Contains(out, want) {
 		t.Errorf("output lacks %q:\n%s", want, out)
 	}
@@ -703,8 +723,8 @@ func TestFormat_CallersLine(t *testing.T) {
 	}
 	s := Summary{Commit: "abc", Sources: []Source{{Entry: called, Lines: []string{"func (m *M) Totalize() {}"}}}}
 	out = Format(s, []entry.Entry{called})
-	if !strings.Contains(out, "## source\nname:Totalize path:m.go line:\ncallers: station.go:1") {
-		t.Errorf("## source lacks the callers line under its header:\n%s", out)
+	if !strings.Contains(out, "## source\nname:Totalize path:m.go line:\n  callers:\n    station.go:1: c.Totalize(1)") {
+		t.Errorf("## source lacks the callers block under its header:\n%s", out)
 	}
 	if callersLine(nil) != "" {
 		t.Error("no callers, no line")
