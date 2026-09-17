@@ -133,8 +133,8 @@ func TestFormat_TruncatesAtEightResults(t *testing.T) {
 	}
 	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil, nil)
 	out := Format(s, entries)
-	if got := strings.Count(out, "name:X"); got != maxResults {
-		t.Fatalf("expected exactly %d result lines, got %d:\n%s", maxResults, got, out)
+	if got := strings.Count(out, "name:X"); got != PageSize {
+		t.Fatalf("expected exactly %d result lines, got %d:\n%s", PageSize, got, out)
 	}
 	if !strings.Contains(out, "## truncated") {
 		t.Fatalf("expected ## truncated for 12 matches:\n%s", out)
@@ -352,7 +352,7 @@ func TestFit_OffsetPastEnd(t *testing.T) {
 	}
 }
 
-// TestPageCount: pages are sized by maxResults (8),
+// TestPageCount: pages are sized by PageSize (8),
 // rounded up, zero total giving zero pages rather than a stray "page 1
 // of 0".
 func TestPageCount(t *testing.T) {
@@ -367,7 +367,7 @@ func TestPageCount(t *testing.T) {
 }
 
 // TestFormatFrom_Page (replacing  --offset): page 1
-// (Format's default) shows the first maxResults results and reports its
+// (Format's default) shows the first PageSize results and reports its
 // own position in ## truncated; page 2 picks up exactly where page 1's
 // budget stopped, in the same unit.
 func TestFormatFrom_Page(t *testing.T) {
@@ -679,5 +679,34 @@ func TestSummary_StateLines(t *testing.T) {
 		if !strings.Contains(out, "\n"+l+"\n") {
 			t.Fatalf("state line %q not printed as such in:\n%s", l, out)
 		}
+	}
+}
+
+// TestFormat_CallersLine: a result with callers prints
+// them under its doc line, path:line each, at most maxCallers with the
+// rest counted; a result with none prints no such line; ## source
+// carries the same line under its header.
+func TestFormat_CallersLine(t *testing.T) {
+	var sites []entry.Call
+	for i := 1; i <= maxCallers+2; i++ {
+		sites = append(sites, entry.Call{Path: "station.go", Name: "Totalize", Line: i})
+	}
+	called := entry.Entry{Path: "m.go", Name: "Totalize", Kind: "method", Exported: true, Doc: "Totalize copies.", Callers: sites}
+	quiet := entry.Entry{Path: "m.go", Name: "Quiet", Kind: "func", Exported: true}
+	out := Format(Summary{Commit: "abc"}, []entry.Entry{called, quiet})
+	want := "  Totalize copies.\n  callers: station.go:1 station.go:2 station.go:3 station.go:4 station.go:5 +2 more\n"
+	if !strings.Contains(out, want) {
+		t.Errorf("output lacks %q:\n%s", want, out)
+	}
+	if strings.Count(out, "callers:") != 1 {
+		t.Errorf("a result with no callers printed a callers line:\n%s", out)
+	}
+	s := Summary{Commit: "abc", Sources: []Source{{Entry: called, Lines: []string{"func (m *M) Totalize() {}"}}}}
+	out = Format(s, []entry.Entry{called})
+	if !strings.Contains(out, "## source\nname:Totalize path:m.go line:\ncallers: station.go:1") {
+		t.Errorf("## source lacks the callers line under its header:\n%s", out)
+	}
+	if callersLine(nil) != "" {
+		t.Error("no callers, no line")
 	}
 }
