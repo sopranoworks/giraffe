@@ -574,7 +574,7 @@ func TestFormatWords(t *testing.T) {
 	for _, want := range []string{
 		"## results: mail\nname:MailBox",
 		"## results: box\nevery match is shown above\n",
-		"## results: telex\nnone: no name, doc line or path among the index's 42 entries contains telex",
+		"## results: telex\nnone: no name, doc comment or path among the index's 42 entries contains telex",
 		"## try next: telex\nnames in the index",
 	} {
 		if !strings.Contains(out, want) {
@@ -587,5 +587,17 @@ func TestFormatWords(t *testing.T) {
 	one := FormatWords(s, []WordAnswer{{Word: "telex"}}, 1)
 	if !strings.Contains(one, "\n## results\nnone: ") {
 		t.Errorf("a single word's empty answer does not say so:\n%s", one)
+	}
+}
+
+// a result prints the doc line the search words are on,
+// else the first.
+func TestDocLine_TheLineTheWordsAreOn(t *testing.T) {
+	e := entry.Entry{Doc: "Ship sends msg.", DocText: "Ship sends msg.\nA full queue sends it to the overflow.\nSee Hold."}
+	if got := docLine(e, []string{"queue", "full"}); got != "A full queue sends it to the overflow." {
+		t.Errorf("docLine = %q", got)
+	}
+	if got := docLine(e, []string{"telex"}); got != "Ship sends msg." {
+		t.Errorf("docLine with no word on any line = %q, want the first line", got)
 	}
 }
