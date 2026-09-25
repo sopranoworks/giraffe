@@ -1244,7 +1244,7 @@ func TestRefresh_CallSitesAreIndexedAndCarriedForward(t *testing.T) {
 	writeFile(t, root, "a.go", "package p\n\ntype M struct{ tallies *N }\n\nfunc Run(m *M) { m.tallies.Totalize() }\n")
 	gitCommit(t, root, "go.mod", "a.go", "b.go")
 	s := mustRefresh(t, root)
-	want := []entry.Call{{Path: "a.go", Name: "Totalize", Line: 5, Via: "tallies", Text: "func Run(m *M) { m.tallies.Totalize() }"}}
+	want := []entry.Call{{Path: "a.go", Name: "Totalize", Line: 5, Via: "tallies", Text: "func Run(m *M) { m.tallies.Totalize() }", In: "Run"}}
 	if got := s.Callers("Totalize"); len(got) != 1 || got[0] != want[0] {
 		t.Fatalf("Callers(Totalize) = %+v, want %+v", got, want)
 	}
