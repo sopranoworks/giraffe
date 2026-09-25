@@ -299,3 +299,16 @@ func TestEncodeEntry_DocTextKeepsItsLines(t *testing.T) {
 		t.Errorf("DocText = %q", got.DocText)
 	}
 }
+
+// Test survives the store.
+func TestEncodeEntry_TestRoundTrips(t *testing.T) {
+	for _, want := range []bool{true, false} {
+		got, err := decodeEntry(encodeEntry(entry.Entry{Path: "a_test.go", Name: "TestA", Kind: "func", Test: want}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Test != want {
+			t.Errorf("Test = %v, want %v", got.Test, want)
+		}
+	}
+}

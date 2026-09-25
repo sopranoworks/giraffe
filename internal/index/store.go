@@ -45,7 +45,7 @@ const storeFilename = "store.bolt"
 // A change in what an encoded field means is a change of shape too: an
 // index that decoded fine but held ranges computed the old way would
 // keep them for every file that has not changed since.
-const schemaVersion = "5" // 3: EndLine joined the entry encoding; 4: Line starts at the doc comment; 5: DocText joined it
+const schemaVersion = "6" // 3: EndLine joined the entry encoding; 4: Line starts at the doc comment; 5: DocText joined it; 6: Test joined it
 
 var (
 	bucketMeta         = []byte("meta")
@@ -817,14 +817,15 @@ func encodeEntry(e entry.Entry) []byte {
 		// DocText keeps its line breaks, as \x1f: sanitize would fold
 		// them into spaces, and a result prints one of its lines.
 		strings.ReplaceAll(strings.ReplaceAll(e.DocText, "\t", " "), "\n", "\x1f"),
+		encodeBool(e.Test),
 	}
 	return []byte(strings.Join(fields, "\t"))
 }
 
 func decodeEntry(v []byte) (entry.Entry, error) {
 	fields := strings.Split(string(v), "\t")
-	if len(fields) != 16 {
-		return entry.Entry{}, fmt.Errorf("expected 16 tab-separated fields, got %d", len(fields))
+	if len(fields) != 17 {
+		return entry.Entry{}, fmt.Errorf("expected 17 tab-separated fields, got %d", len(fields))
 	}
 	size, err1 := strconv.ParseInt(fields[10], 10, 64)
 	declCount, err2 := strconv.Atoi(fields[11])
@@ -850,5 +851,6 @@ func decodeEntry(v []byte) (entry.Entry, error) {
 		LineText:  fields[13],
 		EndLine:   endLine,
 		DocText:   strings.ReplaceAll(fields[15], "\x1f", "\n"),
+		Test:      fields[16] == "1",
 	}, nil
 }
