@@ -860,3 +860,96 @@ func TestFilter_MatchesTestBothWays(t *testing.T) {
 		t.Errorf("test:false matched prod=%v tst=%v", f.Match(prod), f.Match(tst))
 	}
 }
+
+// TestFilter_MatchesCallersBySite: callers: matches a
+// site as the line prints it, or any substring of one — a file, to
+// keep what that file calls.
+func TestFilter_MatchesCallersBySite(t *testing.T) {
+	e := entry.Entry{Name: "Totalize", Kind: "method", Callers: []entry.Call{
+		{Path: "station.go", Name: "Totalize", Line: 2140, Via: "tallies"},
+		{Path: "internal/shop/accounting.go", Name: "Totalize", Line: 117, Via: "Tallies"},
+	}}
+	for v, want := range map[string]bool{
+		"station.go:2140": true, "accounting.go": true, "internal/shop": true,
+		"station.go:2141": false, "tallies_test.go": false,
+	} {
+		if got := (Filter{"callers": {v}}).Match(e); got != want {
+			t.Errorf("callers:%s matched %v, want %v", v, got, want)
+		}
+	}
+	if (Filter{"callers": {"station.go"}}).Match(entry.Entry{Name: "Totalize"}) {
+		t.Error("an entry with no callers matches no callers: value")
+	}
+	if !ValidAttributes(Slice(nil))["callers"] {
+		t.Error("callers is a common attribute, valid in every index")
+	}
+}
+
+// TestSearch_AttachesCallersOnlyWhenTheFilterAsks: a
+// callers: constraint is applied to the sites the source holds; without
+// one, Search returns entries as decoded and leaves the page's callers
+// to the caller (main.withCallers) — a store read each, not spent on
+// entries never printed.
+func TestSearch_AttachesCallersOnlyWhenTheFilterAsks(t *testing.T) {
+	sites := []entry.Call{{Path: "a.go", Name: "Totalize", Line: 1}}
+	src := Slice([]entry.Entry{
+		{Path: "b.go", Name: "Totalize", Kind: "func", Project: "p", Exported: true, Callers: sites},
+		{Path: "c.go", Name: "Totalizes", Kind: "func", Project: "p", Exported: true},
+	})
+	got := Search(src, "totalize", Filter{"callers": {"a.go"}}, "p")
+	if len(got) != 1 || got[0].Name != "Totalize" || len(got[0].Callers) != 1 {
+		t.Fatalf("Search with callers:a.go = %+v, want Totalize alone, carrying its site", got)
+	}
+	got = Browse(src, Filter{"callers": {"a.go"}}, "p")
+	if len(got) != 1 || got[0].Name != "Totalize" {
+		t.Fatalf("Browse with callers:a.go = %+v, want Totalize alone", got)
+	}
+	if got := Search(src, "totalizes", nil, "p"); len(got) != 1 || got[0].Callers != nil {
+		t.Errorf("Search without a callers constraint attached %+v", got)
+	}
+	if got := WithCallers(entry.Entry{Name: "Totalize", Kind: "func"}, src); len(got.Callers) != 1 {
+		t.Errorf("WithCallers = %+v, want the one site", got.Callers)
+	}
+	if got := WithCallers(entry.Entry{Name: "Totalize", Kind: entry.KindFile}, src); got.Callers != nil {
+		t.Errorf("a file entry is not called: %+v", got.Callers)
+	}
+}
+
+// TestOrderCallers_QualifierNamingThePositionComesFirst:
+// among a name's sites, the ones whose qualifier names one of the
+// entry's own position values — the whole value or its last word,
+// case-insensitively — come first; the rest keep their stored order.
+// A one-letter qualifier that happens to end the value does not count.
+func TestOrderCallers_QualifierNamingThePositionComesFirst(t *testing.T) {
+	e := entry.Entry{Name: "Totalize", Kind: "method", Position: []entry.Position{
+		{Name: "module", Value: "internal/shop"}, {Name: "receiver", Value: "ShopTallies"},
+	}}
+	stored := []entry.Call{
+		{Path: "station.go", Line: 1790, Via: "g"},
+		{Path: "station.go", Line: 2140, Via: "tallies"},
+		{Path: "station/store/index.go", Line: 305, Via: "s"},
+		{Path: "internal/shop/accounting.go", Line: 117, Via: "Tallies"},
+		{Path: "x.go", Line: 1},
+	}
+	got := orderCallers(e, stored)
+	wantLines := []int{2140, 117, 1790, 305, 1}
+	for i, w := range wantLines {
+		if got[i].Line != w {
+			t.Fatalf("order = %+v, want lines %v", got, wantLines)
+		}
+	}
+	if stored[0].Line != 1790 {
+		t.Error("orderCallers must not reorder the caller's slice")
+	}
+	for _, c := range []struct {
+		via, value string
+		want       bool
+	}{
+		{"tallies", "ShopTallies", true}, {"Tallies", "Tallies", true}, {"supplier", "StationSupplier", true},
+		{"s", "ShopTallies", false}, {"trics", "ShopTallies", false}, {"", "ShopTallies", false}, {"ShopTalliesX", "ShopTallies", false},
+	} {
+		if got := namesValue(c.via, c.value); got != c.want {
+			t.Errorf("namesValue(%q, %q) = %v, want %v", c.via, c.value, got, c.want)
+		}
+	}
+}
