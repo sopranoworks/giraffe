@@ -105,9 +105,10 @@ func TestScan_ResolvesTrackedAndWalked_AppliesExclude(t *testing.T) {
 	}
 
 	want := map[string]bool{
-		"main.go":    true,  // tracked
-		"pkg/new.go": false, // walked (untracked)
-		"README.md":  false, // walked, no extractor, still a candidate
+		"main.go":          true,  // tracked
+		"pkg/util_test.go": true,  // tracked — no longer excluded by name
+		"pkg/new.go":       false, // walked (untracked)
+		"README.md":        false, // walked, no extractor, still a candidate
 	}
 	for path, tracked := range want {
 		hadHash, ok := got[path]

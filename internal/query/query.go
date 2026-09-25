@@ -160,10 +160,10 @@ type Filter map[string][]string
 // attribute names is derived from index contents, not maintained
 // separately". scope joined the common set in ; lang in
 // ; ext in ; size, declarations and line in
-// ; callers in  — every one of them a common Entry
-// field, present (if often zero) on every entry, the same standing
-// path/name/kind/project already have, not something derived per
-// repository like a language position.
+// ; callers in ; test in  — every
+// one of them a common Entry field, present (if often zero) on every
+// entry, the same standing path/name/kind/project already have, not
+// something derived per repository like a language position.
 func ValidAttributes(src Entries) map[string]bool {
 	valid := map[string]bool{
 		"path": true, "name": true, "kind": true, "project": true,

@@ -490,9 +490,11 @@ func (st searchState) declarationLines(e entry.Entry) ([]string, bool) {
 // always, plus the language-specific attributes actually present"),
 // see indexedAttributes.  withdrew its last line, "Not
 // indexed: call sites - grep for those": they are, and callers: says
-// where.
+// where. : test files are indexed too, and a callers:
+// site now carries its own line, not just its place —
+// so this says it is already there.
 const helpText = `giraffe: an index of this repository's declarations (Go: types, funcs,
-methods, struct fields, consts, vars) and files, one entry each.
+methods, struct fields, consts, vars) and files, tests included.
 
   giraffe [find] <word>...                     entries whose name, doc or path
                                                contains <word>, closest first;
