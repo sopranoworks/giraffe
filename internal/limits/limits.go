@@ -65,6 +65,11 @@ type Config struct {
 // rather than the common warm-query one. Lowering further would help
 // nothing warm and cost the first run (or the run after a large pull,
 // exactly what `prepare` exists to absorb) real time.
+//
+// The build now streams
+// into bounded transactions (index.commitBatch). The
+// ceiling stays: the build fits under it with room, and the timeout
+// covers the build the same as a search.
 const defaultHeapLimit = 384 << 20 // 384 MiB
 
 // HeapLimit (GOMEMLIMIT) is chosen separately — see its own doc comment

@@ -1,6 +1,7 @@
 package index
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -387,8 +388,9 @@ func TestStore_CallersFollowTheFileThatCalls(t *testing.T) {
 		t.Errorf("after a.go deleted, callsOf(a.go) = %+v, want none", got)
 	}
 	_ = s.db.View(func(tx *bolt.Tx) error {
-		if v := tx.Bucket(bucketCallers).Get([]byte("Totalize")); v != nil {
-			t.Errorf("callers key for Totalize still present after its last caller went: %q", v)
+		c := tx.Bucket(bucketCallers).Cursor()
+		if k, v := c.Seek(callersPrefix("Totalize")); k != nil && bytes.HasPrefix(k, callersPrefix("Totalize")) {
+			t.Errorf("callers key for Totalize still present after its last caller went: %q=%q", k, v)
 		}
 		return nil
 	})
