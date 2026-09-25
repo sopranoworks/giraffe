@@ -662,15 +662,13 @@ func TestSearch_TopLevelRanksAboveMemberInSameTier(t *testing.T) {
 	}
 }
 
-// TestSearch_TopLevelSubstringOutranksMemberExactMatch: this
-// is the case memberRank could not fix. Many unrelated types' fields
-// are all named exactly "station" (tier: member exact match); a
-// different top-level type merely contains "station" as a substring of
-// its own name (tier: top-level substring match). The top-level
-// substring match must still outrank the member exact matches, because
-// it is a real declaration answering the same search, not a tie-break
-// among entries already sharing a tier.
-func TestSearch_TopLevelSubstringOutranksMemberExactMatch(t *testing.T) {
+// TestSearch_MemberExactMatchOutranksTopLevelSubstring (
+// reversing  order for this pair): a field named exactly
+// the word says more than a type whose name merely contains it -
+// "crates" asked, the field crates, not CrateSystem, which contains it
+// only by running Crate and System together. A top-level exact match
+// still comes first (TestSearch_TopLevelRanksAboveMemberInSameTier).
+func TestSearch_MemberExactMatchOutranksTopLevelSubstring(t *testing.T) {
 	entries := []entry.Entry{
 		{Name: "station", Kind: "field", Path: "deployment_config.go", Exported: true},
 		{Name: "station", Kind: "field", Path: "watcher_crate.go", Exported: true},
@@ -680,8 +678,8 @@ func TestSearch_TopLevelSubstringOutranksMemberExactMatch(t *testing.T) {
 	if len(got) != 3 {
 		t.Fatalf("expected all three to match, got %d: %v", len(got), got)
 	}
-	if got[0].Name != "StationBootstrap" {
-		t.Errorf("expected StationBootstrap (top-level substring match) ranked first, got %s (%s) first", got[0].Name, got[0].Kind)
+	if got[0].Kind != "field" || got[2].Name != "StationBootstrap" {
+		t.Errorf("expected the exact-named fields before StationBootstrap, got %v", got)
 	}
 }
 
@@ -975,5 +973,20 @@ func TestOrderCallers_QualifierNamingThePositionComesFirst(t *testing.T) {
 		if got := namesValue(c.via, c.value); got != c.want {
 			t.Errorf("namesValue(%q, %q) = %v, want %v", c.via, c.value, got, c.want)
 		}
+	}
+}
+
+// TestSearch_CodeBeforeTestsWithinATier: at the
+// same tier, an entry from a test file ranks after every entry from
+// the code, whatever their file or scope ranks would say.
+func TestSearch_CodeBeforeTestsWithinATier(t *testing.T) {
+	entries := []entry.Entry{
+		{Name: "Crates", Kind: "method", Path: "internal/admin/debug_test.go", Exported: true, Test: true},
+		{Name: "crates", Kind: "field", Path: "station.go", Exported: false},
+		{Name: "Crates", Kind: "method", Path: "station.go", Exported: true},
+	}
+	got := Search(Slice(entries), "crates", nil, "")
+	if len(got) != 3 || got[2].Path != "internal/admin/debug_test.go" {
+		t.Fatalf("expected the test file's Crates last, got %v", got)
 	}
 }
