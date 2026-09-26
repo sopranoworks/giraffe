@@ -677,7 +677,7 @@ func TestFormat_CallersLine(t *testing.T) {
 	if !strings.Contains(out, "## source\nname:Totalize path:m.go line:\n  callers:\n    station.go:1: c.Totalize(1)") {
 		t.Errorf("## source lacks the callers block under its header:\n%s", out)
 	}
-	if callersLine(nil) != "" {
+	if callersLine(nil, 0) != "" {
 		t.Error("no callers, no line")
 	}
 }
@@ -750,5 +750,25 @@ func TestFormat_SourceLongerThanItsRoomShowsTheLinesCarryingTheWords(t *testing.
 	got = FormatWords(short, nil, 1)
 	if strings.Contains(got, "968:") || !strings.Contains(got, "\tstatement001 := compute(1)\n") {
 		t.Errorf("a source that fits should print verbatim:\n%s", got)
+	}
+}
+
+// TestFormat_CallersElsewhere: sites of the name that
+// are not this declaration's own print as one count, under the own
+// sites or alone.
+func TestFormat_CallersElsewhere(t *testing.T) {
+	own := []entry.Call{{Path: "cmd/tail/tail.go", Line: 120, Text: "o.Header", In: "TailOptions.AddFlags"}}
+	got := callersLine(own, 35)
+	want := "  callers:\n    cmd/tail/tail.go:120 in TailOptions.AddFlags: o.Header\n    +35 of the name elsewhere\n"
+	if got != want {
+		t.Errorf("callersLine = %q, want %q", got, want)
+	}
+	if got := callersLine(nil, 7000); got != "  callers: none of its own; 7000 of the name elsewhere\n" {
+		t.Errorf("no own sites: %q", got)
+	}
+	e := entry.Entry{Path: "cmd/tail/tail.go", Name: "Header", Kind: "field", Exported: true, CallersElsewhere: 40}
+	out := FormatWords(Summary{}, []WordAnswer{{Word: "header", Words: []string{"header"}, Matches: []entry.Entry{e}}}, 1)
+	if !strings.Contains(out, "  callers: none of its own; 40 of the name elsewhere\n") {
+		t.Errorf("a result with only unattributed sites lacks the count line:\n%s", out)
 	}
 }
