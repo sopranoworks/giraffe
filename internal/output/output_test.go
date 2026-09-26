@@ -682,6 +682,25 @@ func TestFormat_CallersLine(t *testing.T) {
 	}
 }
 
+// TestFormat_UsesLine: a field's sites are uses, printed
+// under uses: after any callers:, capped on their own.
+func TestFormat_UsesLine(t *testing.T) {
+	var sites []entry.Call
+	for i := 1; i <= maxCallers+1; i++ {
+		sites = append(sites, entry.Call{Path: "tail.go", Name: "Header", Line: 200 + i, Text: fmt.Sprintf("o.Header = %d", i), In: "AddFlags", Use: true})
+	}
+	sites = append(sites, entry.Call{Path: "tail.go", Name: "Header", Line: 300, Text: "c.Header(x)", In: "Do"})
+	got := callersLine(sites, 0)
+	want := "  callers:\n    tail.go:300 in Do: c.Header(x)\n  uses:\n    tail.go:201 in AddFlags: o.Header = 1\n    tail.go:202 in AddFlags: o.Header = 2\n" +
+		"    tail.go:203 in AddFlags: o.Header = 3\n    tail.go:204 in AddFlags: o.Header = 4\n    tail.go:205 in AddFlags: o.Header = 5\n    +1 more\n"
+	if got != want {
+		t.Errorf("callersLine = %q\nwant %q", got, want)
+	}
+	if only := callersLine(sites[:1], 0); only != "  uses:\n    tail.go:201 in AddFlags: o.Header = 1\n" {
+		t.Errorf("uses alone: %q", only)
+	}
+}
+
 // TestTruncated_PrintsPasteableCommands: every command
 // ## truncated prints is the call as typed in the one grammar — options
 // before find, the words after, quoted where a shell needs it: the next
