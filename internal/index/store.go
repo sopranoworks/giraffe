@@ -46,7 +46,7 @@ const storeFilename = "store.bolt"
 // A change in what an encoded field means is a change of shape too: an
 // index that decoded fine but held ranges computed the old way would
 // keep them for every file that has not changed since.
-const schemaVersion = "10" // 3: EndLine joined the entry encoding; 4: Line starts at the doc comment; 5: DocText joined it; 6: Test joined it; 7: the calls and callers buckets; 8: Call.Text and Call.In; 9: callers keyed by name and path; 10: Call.Use
+const schemaVersion = "12" // 3: EndLine joined the entry encoding; 4: Line starts at the doc comment; 5: DocText joined it; 6: Test joined it; 7: the calls and callers buckets; 8: Call.Text and Call.In; 9: callers keyed by name and path; 10: Call.Use; 12: uses kept only under constants and variables, its own store beside 10 and 11
 
 var (
 	bucketMeta         = []byte("meta")
