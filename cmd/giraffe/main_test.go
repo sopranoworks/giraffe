@@ -5,6 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"giraffe/internal/entry"
+	"giraffe/internal/query"
 )
 
 // TestParseOptions_Page (replacing  --offset;
@@ -177,5 +180,22 @@ func TestHelpText_StaysSmall(t *testing.T) {
 		if !strings.Contains(helpText, must) {
 			t.Errorf("helpText does not mention %q", must)
 		}
+	}
+}
+
+// the directory a word of the call names — a segment
+// containing the word — gets its own block; the most populous such
+// directory when several; none when no word names one or the call
+// already narrows by path:.
+func TestWordDir(t *testing.T) {
+	m := []entry.Entry{{Path: "pkg/reserve/a.go"}, {Path: "pkg/reserve/b.go"}, {Path: "pkg/reserve/c.go"}, {Path: "pkg/server/reserve.go"}, {Path: "pkg/exec/x.go"}, {Path: "pkg/exec/y.go"}, {Path: "pkg/exec/z.go"}, {Path: "pkg/exec/w.go"}, {Path: "main.go"}}
+	if d, n := wordDir(m, []string{"reserve", "spare"}, nil); d != "pkg/reserve" || n != 3 {
+		t.Errorf("got %q %d, want pkg/reserve 3", d, n)
+	}
+	if d, _ := wordDir(m, []string{"spare", "quit"}, nil); d != "" {
+		t.Errorf("no word names a directory: got %q", d)
+	}
+	if d, _ := wordDir(m, []string{"reserve"}, query.Filter{"path": {"pkg"}}); d != "" {
+		t.Errorf("a call already narrowed by path: got %q", d)
 	}
 }
