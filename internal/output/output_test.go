@@ -651,6 +651,20 @@ func TestResultLine_TestOnlyWhenTrue(t *testing.T) {
 	}
 }
 
+// TestResultLine_ProjectByLastName: a nested project,
+// held by its path, prints its last name only; a root project prints
+// as it is.
+func TestResultLine_ProjectByLastName(t *testing.T) {
+	e := entry.Entry{Path: "services/a/util/x.go", Name: "X", Kind: "func", Line: 3, Exported: true, Project: "services/a/util"}
+	if got := resultLine(e, nil, true, false, nil); !strings.Contains(got, " project:util") || strings.Contains(got, "services/a/util ") {
+		t.Errorf("nested project not shown by its last name: %q", got)
+	}
+	e.Project = "depot"
+	if got := resultLine(e, nil, true, false, nil); !strings.Contains(got, " project:depot") {
+		t.Errorf("root project not shown as it is: %q", got)
+	}
+}
+
 // TestFormat_CallersLine (extended by  for each
 // site's own text): a result with callers prints them under its doc
 // line, one site a line as path:line: text, at most maxCallers with
