@@ -1,8 +1,8 @@
 ---
 name: find-code
-description: Finds code in this repository and answers in the same step — where something is defined, what calls a function or uses a value, what implements an interface, which file handles something, whether a feature or name exists at all. Use it every time you are about to look for code, before grep, find, ls or an Explore agent, and again for each next thing you look for.
-when_to_use: Asked as "where is X defined", "find X", "what calls X", "who uses X", "what implements X", "is there an X", "which file handles X", "how does X work, show me the code"; and as the first step of a change or a fix ("change how X is limited", "fix X", "add X to Y") when X has to be found before it can be changed.
-argument-hint: <words to find>
+description: Finds code in this repository and answers in the same step — where something is defined, what calls a function or uses a value, what implements an interface, which file handles something, whether a feature or name exists at all. Pass it the names, values or paths to find (`ListFiles 50000 pkg/archive`), not a sentence. Use it every time you are about to look for code, before grep, find, ls or an Explore agent, and again for each next thing you look for.
+when_to_use: Asked as "where is X defined", "find X", "what calls X", "who uses X" — pass X; "what implements X" — pass X, then its method names; "is there an X", "which file handles X", "how does X work, show me the code" — pass the names X would have, or its directory; and as the first step of a change or a fix ("change how X is limited", "fix X", "add X to Y") when X has to be found before it can be changed — pass X's names, values and paths (`maxShelfWalk 50000 pkg/archive`), not the sentence.
+argument-hint: <name> <value> <path>
 allowed-tools: Bash(giraffe *)
 ---
 
@@ -10,11 +10,17 @@ allowed-tools: Bash(giraffe *)
 
 Every time you need to find code in this repository — where a name is
 defined, what calls it, what implements it, whether something exists —
-ask this skill with the words to find (`/find-code <words>`), or run
+ask this skill with the names, values or paths to find
+(`/find-code ListFiles 50000 pkg/archive`), or run
 `giraffe find <words>` in Bash. Do it for every such lookup in the task,
 not only the first: the next name a result leads you to is another
 `giraffe find`. Keep grep for text in a file you already know, for logs
 and for test output.
+
+Pass names, values and paths, not a sentence. A sentence is taken as
+its words: the punctuation at their edges and words like "the", "of" and
+"in" are dropped, and names, numbers and paths are answered first — but
+every other word of it is searched too, and fills the page.
 
 What to ask, by what you are after — put every word you would try into
 the one call:

@@ -323,3 +323,22 @@ func TestFind_AWordOnlyTheTextHolds(t *testing.T) {
 		}
 	}
 }
+
+// TestFindWords: a sentence passed to find is
+// searched as its words — edge punctuation off, function words dropped
+// while others remain, each word once, identifier-like words first.
+func TestFindWords(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"the bounded scan (50000) that matches a quoted title against the shelf's records in pkg/archive, and the duplicate entry handling",
+			"50000 pkg/archive bounded scan matches quoted title shelf's records duplicate entry handling"},
+		{"where is ListFiles defined?", "ListFiles defined"},
+		{"the", "the"},
+		{"in the", "in the"},
+		{"-- ListFiles", "ListFiles --"},
+		{"x_y walk HTTP a.b x_y", "x_y HTTP a.b walk"},
+	} {
+		if got := strings.Join(findWords([]string{c.in}), " "); got != c.want {
+			t.Errorf("findWords(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}

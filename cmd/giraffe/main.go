@@ -322,7 +322,7 @@ func run(ctx context.Context, args []string) int {
 	}
 	switch rest[0] {
 	case "find":
-		words := splitWords(rest[1:])
+		words := findWords(rest[1:])
 		if len(words) == 0 && !opts.hasQuery {
 			fail("usage", "usage: giraffe [--query 'attr:value ...'] [--page N] find <word>... | giraffe --query 'attr:value ...' [--page N] find; giraffe --help explains")
 			return 2
@@ -1067,18 +1067,6 @@ func (st searchState) declarationLines(e entry.Entry) ([]string, bool) {
 		return lines[e.Line-1 : e.EndLine], true
 	}
 	return nil, false
-}
-
-// splitWords is the words of find's arguments: an
-// argument with spaces in it is several words, so find 'a b c' searches
-// a, b and c, as find a b c does.  grammar is unchanged — every
-// argument after find is words — only one argument may now hold several.
-func splitWords(args []string) []string {
-	var words []string
-	for _, a := range args {
-		words = append(words, strings.Fields(a)...)
-	}
-	return words
 }
 
 // helpText is what --help and a bare giraffe print (
