@@ -24,6 +24,9 @@ type Entry struct {
 	// Plugin is the key of the language server plugin
 	// whose installed .lsp.json is Path, running Command.
 	Plugin string `json:"plugin,omitempty"`
+	// MCP is the key of the MCP server set in the file
+	// at Path, running Command.
+	MCP string `json:"mcp,omitempty"`
 }
 
 // IsHook reports whether e records a hook rather than a skill.
@@ -31,6 +34,13 @@ func (e Entry) IsHook() bool { return e.Hook != "" }
 
 // IsPlugin reports whether e records the language server plugin.
 func (e Entry) IsPlugin() bool { return e.Plugin != "" }
+
+// IsMCP reports whether e records the MCP server.
+func (e Entry) IsMCP() bool { return e.MCP != "" }
+
+// skill reports whether e records a skill: not a hook, the plugin or the
+// MCP server.
+func (e Entry) skill() bool { return !e.IsHook() && !e.IsPlugin() && !e.IsMCP() }
 
 // State is how an installed file stands against the skill embedded in
 // this giraffe.
@@ -148,6 +158,18 @@ func (l *List) SetPlugin(path, command string) {
 	l.Entries = append(out, Entry{Path: path, Plugin: PluginKey, Command: command})
 }
 
+// SetMCP records that giraffe set the MCP server in the file at path,
+// running command; an earlier entry for it is replaced.
+func (l *List) SetMCP(path, command string) {
+	out := l.Entries[:0]
+	for _, e := range l.Entries {
+		if !e.IsMCP() {
+			out = append(out, e)
+		}
+	}
+	l.Entries = append(out, Entry{Path: path, MCP: MCPKey, Command: command})
+}
+
 // Drop removes path's entry.
 func (l *List) Drop(path string) {
 	out := l.Entries[:0]
@@ -198,7 +220,7 @@ func StateOf(e Entry, embedded []byte) State {
 func NotCurrent(cfgDir string, embedded []byte) int {
 	n := 0
 	for _, e := range Load(cfgDir).Entries {
-		if !e.IsHook() && !e.IsPlugin() && StateOf(e, embedded) != Current {
+		if e.skill() && StateOf(e, embedded) != Current {
 			n++
 		}
 	}

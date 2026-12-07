@@ -26,12 +26,14 @@ type Env struct {
 	// their LSP language identifiers.
 	LSPCommand   string
 	LSPLanguages map[string]string
-	CfgDir       string
-	Home         string
-	RepoDir      func() string // the repository root of the current directory, "" outside one
-	In           *bufio.Reader
-	Out          io.Writer
-	Err          io.Writer
+	// MCPCommand is the MCP server's command for this giraffe, "" when it cannot be named and no server is written.
+	MCPCommand string
+	CfgDir     string
+	Home       string
+	RepoDir    func() string // the repository root of the current directory, "" outside one
+	In         *bufio.Reader
+	Out        io.Writer
+	Err        io.Writer
 }
 
 // Options are install's: what was given, as given. Scope and Where are
@@ -185,6 +187,7 @@ func Install(env *Env, o Options) int {
 		}
 	}
 	plugin := env.pluginOffered(o, agents)
+	mcp := env.mcpOffered(o, agents)
 	if !o.HasAgent && !o.HasPath {
 		env.printf("giraffe will write its skill to:\n")
 		for _, f := range files {
@@ -192,6 +195,7 @@ func Install(env *Env, o Options) int {
 		}
 		todo, bad := env.showHooks(hooks)
 		plugin = plugin && env.showPlugin()
+		mcp = mcp && env.showMCP()
 		if !env.ask("Install?") {
 			env.printf("nothing written\n")
 			return 0
@@ -203,6 +207,11 @@ func Install(env *Env, o Options) int {
 		}
 		if plugin {
 			if c := env.writePluginAndRecord(); c != 0 {
+				code = c
+			}
+		}
+		if mcp {
+			if c := env.writeMCPAndRecord(); c != 0 {
 				code = c
 			}
 		}
@@ -236,6 +245,17 @@ func Install(env *Env, o Options) int {
 			}
 		} else {
 			env.printf("plugin not written\n")
+		}
+	}
+	// The MCP server goes into the person's ~/.claude.json, and is asked
+	// about on its own too.
+	if mcp && env.showMCP() {
+		if env.ask("Add the MCP server?") {
+			if c := env.writeMCPAndRecord(); c != 0 {
+				code = c
+			}
+		} else {
+			env.printf("MCP server not written\n")
 		}
 	}
 	return code
@@ -460,9 +480,25 @@ func Update(env *Env) int {
 		}
 	}
 
+	// The MCP server likewise: rewritten when its command differs, its
+	// entry dropped when the person took it out.
+	mcpTodo := false
+	for _, e := range list.Entries {
+		if !e.IsMCP() || env.MCPCommand == "" {
+			continue
+		}
+		switch mcpState(env.Home, env.MCPCommand) {
+		case PluginAbsent:
+			list.Drop(e.Path)
+			_ = list.Save()
+		case PluginOther:
+			mcpTodo = true
+		}
+	}
+
 	var skills []Entry
 	for _, e := range list.Entries {
-		if !e.IsHook() && !e.IsPlugin() {
+		if e.skill() {
 			skills = append(skills, e)
 		}
 	}
@@ -478,7 +514,7 @@ func Update(env *Env) int {
 			plain = append(plain, shown+" ("+st.String()+")")
 		}
 	}
-	if len(skills) > 0 || len(hookTodo) > 0 || pluginTodo {
+	if len(skills) > 0 || len(hookTodo) > 0 || pluginTodo || mcpTodo {
 		if len(skills) > 0 {
 			env.printf("giraffe will rewrite its skill at:\n")
 			for _, p := range plain {
@@ -499,6 +535,9 @@ func Update(env *Env) int {
 		if pluginTodo {
 			env.printf("and the language server plugin %s, to run\n  %s lsp\n", PluginKey, env.LSPCommand)
 		}
+		if mcpTodo {
+			env.printf("and the MCP server %s, to run\n  %s mcp\n", MCPServer, env.MCPCommand)
+		}
 		if env.ask("Update?") {
 			var files []string
 			for _, e := range skills {
@@ -514,6 +553,11 @@ func Update(env *Env) int {
 			}
 			if pluginTodo {
 				if c := env.writePluginAndRecord(); c != 0 {
+					code = c
+				}
+			}
+			if mcpTodo {
+				if c := env.writeMCPAndRecord(); c != 0 {
 					code = c
 				}
 			}

@@ -136,11 +136,11 @@ var dying sync.Mutex
 
 // interactive is whether the command runs on a person's or a session's
 // time rather than a search's: install and update ask questions, and lsp
-// serves a session for as long as it lasts — its
+// serves a session for as long as it lasts, as mcp does — its
 // requests have a bound of their own (lspBound).
 func interactive(args []string) bool {
 	c := usagelog.Command(args)
-	return c == "install" || c == "update" || c == "lsp"
+	return c == "install" || c == "update" || c == "lsp" || c == "mcp"
 }
 
 // baseVersion is the version of the source tree; a binary built by
@@ -354,6 +354,13 @@ func run(ctx context.Context, args []string) int {
 		}
 		lspGuard()
 		return runLSP(ctx)
+	case "mcp":
+		if len(rest) > 1 || opts.hasQuery || opts.page != 1 {
+			fail("usage", "giraffe: mcp takes no options and no arguments; run: giraffe mcp")
+			return 2
+		}
+		lspGuard()
+		return runMCP(ctx)
 	case "map":
 		if len(rest) > 1 || opts.hasQuery || opts.page != 1 {
 			ulog.Fail("usage", "giraffe: map takes no options and no arguments; run: giraffe map")
@@ -401,6 +408,7 @@ func skillEnv() *skillinst.Env {
 		Command:      command,
 		LSPCommand:   lspCommand,
 		LSPLanguages: lang.LanguageIDs(),
+		MCPCommand:   lspCommand,
 		CfgDir:       gconfig.Dir(),
 		Home:         home,
 		RepoDir:      repoDir,
