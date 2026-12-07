@@ -1,0 +1,23 @@
+Change: a predefined type name as a tuple element label (`[string: string]`).
+Source: Miloš Brajević, upstream pull request tree-sitter-typescript#374 (commit f7583fe, 2026-10-11).
+Reason: v0.23.2 reads these as errors.
+
+diff --git a/common/define-grammar.js b/common/define-grammar.js
+index 7f16aa1..6bcd9f9 100644
+--- a/common/define-grammar.js
++++ b/common/define-grammar.js
+@@ -801,12 +801,12 @@ module.exports = function defineGrammar(dialect) {
+       ),
+ 
+       tuple_parameter: $ => seq(
+-        field('name', choice($.identifier, $.rest_pattern)),
++        field('name', choice($.identifier, alias($.predefined_type, $.identifier), $.rest_pattern)),
+         field('type', $.type_annotation),
+       ),
+ 
+       optional_tuple_parameter: $ => seq(
+-        field('name', $.identifier),
++        field('name', choice($.identifier, alias($.predefined_type, $.identifier))),
+         '?',
+         field('type', $.type_annotation),
+       ),

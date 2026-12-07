@@ -1034,9 +1034,12 @@ func calleesOf(e entry.Entry, src Entries) ([]entry.Callee, int) {
 	if e.Kind == entry.KindFile || e.Path == "" {
 		return nil, 0
 	}
+	// A member's calls are attributed to Owner.Name (Call.In): the owner
+	// is Go's receiver, or the pair after the file's shared one whatever
+	// a language calls it — TypeScript's class.
 	in := e.Name
-	for _, p := range e.Position {
-		if p.Name == "receiver" && p.Value != "" {
+	for i, p := range e.Position {
+		if (p.Name == "receiver" || i == 1) && p.Value != "" {
 			in = p.Value + "." + e.Name
 		}
 	}
@@ -1075,10 +1078,14 @@ func calleesOf(e entry.Entry, src Entries) ([]entry.Callee, int) {
 }
 
 // callable reports whether d is a declaration a body calls into: not a
-// type, a constant, a variable or a field.
+// type, a constant, a variable or a field — in TypeScript's words also
+// not a let, a property, an enum or its member, an interface, a
+// namespace or a module, which a property use reached
+// through call syntax resolves to as readily as Go's selector does.
 func callable(d entry.Entry) bool {
 	switch d.Kind {
-	case "type", "const", "var", "field", entry.KindFile:
+	case "type", "const", "var", "field", entry.KindFile,
+		"let", "property", "member", "enum", "interface", "namespace", "module":
 		return false
 	}
 	return true

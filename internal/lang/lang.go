@@ -1,9 +1,8 @@
 // Package lang holds the one route from a scanned file to the entries
 // it produces: every
 // registered module is tried, in order, until one handles the file.
-// main and index consult only Extract, RegisteredNames and
-// RegisteredMarkers; neither contains language-specific logic itself,
-// and no file extension or marker name is named anywhere in this
+// main and index consult only Extract and RegisteredMarkers; neither
+// contains language-specific logic itself, and no file extension or marker name is named anywhere in this
 // package — only inside the module that claims it.
 package lang
 
@@ -14,6 +13,7 @@ import (
 	"github.com/sopranoworks/giraffe/internal/lang/exclude"
 	"github.com/sopranoworks/giraffe/internal/lang/file"
 	"github.com/sopranoworks/giraffe/internal/lang/golang"
+	"github.com/sopranoworks/giraffe/internal/lang/typescript"
 	"github.com/sopranoworks/giraffe/internal/scanner"
 )
 
@@ -64,6 +64,7 @@ var exclusionModule = module{name: "", extract: exclude.Extract}
 // for a directory no module's own marker claims.
 var extractionModules = []module{
 	{name: "go", extract: golang.Extract, marker: golang.Marker},
+	{name: "typescript", extract: typescript.Extract},
 }
 
 // genericModule always runs last and, like exclusionModule, is never
@@ -128,34 +129,6 @@ func orderExtractionModules(mods []module, dirMarkers map[string]bool) []module 
 		}
 	}
 	return append(front, back...)
-}
-
-// RegisteredNames returns every distinct language name a registered
-// extraction module answers to, sorted — the exclusion and generic
-// modules' own empty name excluded, since neither is a language. Used
-// to give ## index's language breakdown visibility even at
-// zero: "go 0, unknown 181099" for  is an accurate
-// statement precisely because Go is registered and genuinely found
-// nothing, distinct from a language giraffe has no extractor for at
-// all — a distinction the breakdown loses if an unrepresented
-// registered language is simply omitted. Returns names, not
-// extensions, deliberately: a caller outside this package
-// (output.Summarize, via main) treats them as opaque strings, the same
-// way it already treats Kind and Scope values — never a
-// reason to import this package into common structures.
-func RegisteredNames() []string {
-	seen := make(map[string]bool, len(extractionModules))
-	for _, m := range extractionModules {
-		if m.name != "" {
-			seen[m.name] = true
-		}
-	}
-	names := make([]string, 0, len(seen))
-	for n := range seen {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	return names
 }
 
 // RegisteredMarkers returns every extraction module's own root-marker

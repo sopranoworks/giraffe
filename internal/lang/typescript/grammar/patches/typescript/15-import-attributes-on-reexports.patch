@@ -1,0 +1,26 @@
+Change: import attributes on re-exports (`export { a } from "./a.json" with { type: "json" }`).
+Source: giraffe's own fix (combined grammar's commit c21402a, second half).
+Reason: none of the combined grammars accepted them; TypeScript 5.3 does.
+
+diff --git a/common/define-grammar.js b/common/define-grammar.js
+index f283408..515c988 100644
+--- a/common/define-grammar.js
++++ b/common/define-grammar.js
+@@ -372,6 +372,17 @@ module.exports = function defineGrammar(dialect) {
+ 
+       export_statement: ($, previous) => choice(
+         previous,
++        // import attributes on re-exports (`export { a } from "./a.json" with { type: "json" }`)
++        seq(
++          'export',
++          choice(
++            seq('*', $._from_clause),
++            seq($.namespace_export, $._from_clause),
++            seq($.export_clause, $._from_clause),
++          ),
++          $.import_attribute,
++          $._semicolon,
++        ),
+         seq(
+           'export',
+           'type',

@@ -1,0 +1,116 @@
+Change: allow reserved words as property identifiers after optional chaining (`a?.default`, `a?.new`)
+Source: Bobby Bonestell, tree-sitter-javascript commit ef4f80b (2026-03-06), branch bug/377-opt-chaining-res-words,
+        merged into SegaraRai/tree-sitter-javascript at 8a2ec57; upstream issue tree-sitter-javascript#377.
+Reason: JavaScript 0.25.0 parses a reserved word after `?.` as an error. Carried through
+        SegaraRai's fork of tree-sitter-javascript.
+
+diff --git a/grammar.js b/grammar.js
+index 7ca23ff..7776789 100644
+--- a/grammar.js
++++ b/grammar.js
+@@ -8,6 +8,20 @@
+ /// <reference types="tree-sitter-cli/dsl" />
+ // @ts-check
+ 
++// https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Lexical_grammar#reserved_words
++const RESERVED_WORDS = [
++  'break', 'case', 'catch', 'class', 'const', 'continue',
++  'debugger', 'default', 'delete', 'do', 'else', 'export',
++  'extends', 'false', 'finally', 'for', 'function', 'if',
++  'import', 'in', 'instanceof', 'new', 'null', 'return',
++  'super', 'switch', 'this', 'throw', 'true', 'try',
++  'typeof', 'var', 'void', 'while', 'with',
++];
++
++const CONTEXTUAL_KEYWORDS = [
++  'get', 'set', 'async', 'await', 'static', 'export', 'let',
++];
++
+ module.exports = grammar({
+   name: 'javascript',
+ 
+@@ -31,44 +45,7 @@ module.exports = grammar({
+   ],
+ 
+   reserved: {
+-    // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Lexical_grammar#reserved_words
+-    global: $ => [
+-      'break',
+-      'case',
+-      'catch',
+-      'class',
+-      'const',
+-      'continue',
+-      'debugger',
+-      'default',
+-      'delete',
+-      'do',
+-      'else',
+-      'export',
+-      'extends',
+-      'false',
+-      'finally',
+-      'for',
+-      'function',
+-      'if',
+-      'import',
+-      'in',
+-      'instanceof',
+-      'new',
+-      'null',
+-      'return',
+-      'super',
+-      'switch',
+-      'this',
+-      'throw',
+-      'true',
+-      'try',
+-      'typeof',
+-      'var',
+-      'void',
+-      'while',
+-      'with',
+-    ],
++    global: $ => RESERVED_WORDS,
+     properties: $ => [],
+   },
+ 
+@@ -95,6 +72,7 @@ module.exports = grammar({
+     $._jsx_attribute_value,
+     $._jsx_identifier,
+     $._lhs_expression,
++    $._keyword_identifier,
+   ],
+ 
+   precedences: $ => [
+@@ -886,7 +864,10 @@ module.exports = grammar({
+       choice('.', field('optional_chain', $.optional_chain)),
+       field('property', choice(
+         $.private_property_identifier,
+-        reserved('properties', alias($.identifier, $.property_identifier)),
++        reserved('properties', alias(
++          choice($.identifier, $._keyword_identifier),
++          $.property_identifier,
++        )),
+       )),
+     )),
+ 
+@@ -1287,15 +1268,9 @@ module.exports = grammar({
+       ']',
+     ),
+ 
+-    _reserved_identifier: _ => choice(
+-      'get',
+-      'set',
+-      'async',
+-      'await',
+-      'static',
+-      'export',
+-      'let',
+-    ),
++    _reserved_identifier: _ => choice(...CONTEXTUAL_KEYWORDS),
++
++    _keyword_identifier: _ => choice(...RESERVED_WORDS, ...CONTEXTUAL_KEYWORDS),
+ 
+     _semicolon: $ => choice($._automatic_semicolon, ';'),
+   },

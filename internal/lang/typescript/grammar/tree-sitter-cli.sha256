@@ -1,0 +1,10 @@
+# sha256 of the tree-sitter CLI release assets for the version package.json pins, from the
+# GitHub release (github.com/tree-sitter/tree-sitter/releases/tag/v0.27.0). npmgo installs the npm
+# package but does not run its install script, which downloads one of these; regenerate.sh does.
+d8823612567ca0ad0641ef53eb7a0662850d409285a1bc10f1dbc284a09c0225  tree-sitter-linux-arm.gz
+3a35a2dd961ad842384e982c75daf792c01d1a67e442fc3914d4de37bd8a59cb  tree-sitter-linux-arm64.gz
+24885e70c95909bb11b09fe8af2e565d5362fb0c398fd3a4cfbfedfa2c5160cc  tree-sitter-linux-powerpc64.gz
+20a1f39ec1c45f2211492dcb8881c802b643b554bb196869a29ac3778277fa77  tree-sitter-linux-x64.gz
+f3fb3c74d31271032ff67474cc48c1969fba9fe748d4d0498ab2dd670e9e6794  tree-sitter-linux-x86.gz
+70f7573b2b2e5371a5b58cc5227d2ad981fd5374596b9874e770af486060774e  tree-sitter-macos-arm64.gz
+767528eaab3cca9d929fb96b4cb11cc9f03e09e293675151875c0fe5f79c06f0  tree-sitter-macos-x64.gz

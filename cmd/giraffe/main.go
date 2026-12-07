@@ -207,12 +207,6 @@ type searchState struct {
 	warnings       []string
 	ignoreWarnings []string
 	exclusions     []string
-	// knownLanguages names every language this invocation could possibly
-	// report — every registered extractor's own name, plus every
-	// operator assignment from every root's .giraffe/exclude — so
-	// output.Summarize can give a registered-but-absent language
-	// visibility ("go 0, unknown 181099" for ).
-	knownLanguages []string
 	// roots pairs each root directory with its own store, so a path an
 	// argument names is resolved where repo-relative paths are relative
 	// to.
@@ -444,10 +438,6 @@ func buildSearchState(ctx context.Context) (searchState, int) {
 		}
 	}
 	var ignoreWarnings []string
-	knownLanguageSet := make(map[string]bool)
-	for _, l := range lang.RegisteredNames() {
-		knownLanguageSet[l] = true
-	}
 	for _, r := range rootPaths {
 		exclude, err := index.LoadExclude(r)
 		if err != nil {
@@ -460,17 +450,6 @@ func buildSearchState(ctx context.Context) (searchState, int) {
 			fail("index", "giraffe: "+err.Error())
 			closeAll()
 			return searchState{}, 1
-		}
-		for _, name := range assignments {
-			// An index-only assignment ( "ext:<x>"
-			// alone) carries no language name at all — its value is ""
-			// by construction (index.parseAssignment), not a language
-			// this build could report. Adding it here would seed a
-			// phantom "" bucket in ## index's languages breakdown,
-			// distinct from and invisible next to unknownLang.
-			if name != "" {
-				knownLanguageSet[name] = true
-			}
 		}
 		scope := scanner.Scope{Exclude: exclude, Markers: lang.RegisteredMarkers()}
 
@@ -539,12 +518,6 @@ func buildSearchState(ctx context.Context) (searchState, int) {
 		commitLine = strings.Join(commitParts, " + ")
 	}
 
-	knownLanguages := make([]string, 0, len(knownLanguageSet))
-	for l := range knownLanguageSet {
-		knownLanguages = append(knownLanguages, l)
-	}
-	sort.Strings(knownLanguages)
-
 	ulog.Indexed(totalDispatched)
 	return searchState{
 		entries:        query.Concat(sources...),
@@ -554,7 +527,6 @@ func buildSearchState(ctx context.Context) (searchState, int) {
 		warnings:       warnings,
 		ignoreWarnings: ignoreWarnings,
 		exclusions:     exclusions,
-		knownLanguages: knownLanguages,
 		roots:          roots,
 	}, 0
 }
@@ -590,7 +562,7 @@ func runFind(words []string, opts options, st searchState) int {
 		}
 	}
 
-	summary := output.Summarize(st.entries.All(), st.commitLine, st.dispatched, st.warnings, st.ignoreWarnings, st.exclusions, st.knownLanguages)
+	summary := output.Summarize(st.entries.All(), st.commitLine, st.dispatched, st.warnings, st.ignoreWarnings, st.exclusions)
 	// Every command the answer prints to be typed back — the next page,
 	// a narrowing — is this call in the grammar.
 	summary.Call = output.Call{Query: queryRaw, Words: words}
@@ -965,25 +937,27 @@ func nameLike(word string) bool {
 // per file.
 const maxTextSites = 8
 
-// textSites reads the source files the index holds — those with a
-// language — under their root, for word as a case-insensitive
-// substring of their text: a word no name, doc comment
-// or path contains may still be in a function body or a string, and
-// the answer says so, or says it is nowhere, instead of leaving that
-// search to grep. Files with no language (documentation, data) are not
-// read. Code files come before test files. It returns the first site
-// of each of the first maxTextSites files that hold it, how many files
-// hold it, and how many were read.
+// textSites reads every text file the index holds under its root, for
+// word as a case-insensitive substring of its text: a
+// word no name, doc comment or path contains may still be in a function
+// body, a string, a document or a data file, and the answer says so, or
+// says it is nowhere, instead of leaving that search to grep. It
+// reads every indexed file, with or without a
+// language: an answer of nowhere has looked everywhere the index holds.
+// A file with a NUL byte in its first 8 KB is binary and not read. Code
+// files come before test files. It returns the first site of each of
+// the first maxTextSites files that hold it, how many files hold it,
+// and how many were read.
 func (st searchState) textSites(word string) (sites []string, files, searched int) {
 	needle := []byte(strings.ToLower(word))
 	var testSites []string
 	for _, r := range st.roots {
 		for e := range r.src.All() {
-			if e.Kind != entry.KindFile || e.Lang == "" {
+			if e.Kind != entry.KindFile {
 				continue
 			}
 			content, err := os.ReadFile(filepath.Join(r.dir, filepath.FromSlash(e.Path)))
-			if err != nil {
+			if err != nil || isBinary(content) {
 				continue
 			}
 			searched++
@@ -1017,6 +991,16 @@ func (st searchState) textSites(word string) (sites []string, files, searched in
 		sites = append(sites, t)
 	}
 	return sites, files, searched
+}
+
+// isBinary reports whether content looks binary: a NUL byte in its
+// first 8 KB, the test git and grep use.
+func isBinary(content []byte) bool {
+	head := content
+	if len(head) > 8192 {
+		head = head[:8192]
+	}
+	return bytes.IndexByte(head, 0) >= 0
 }
 
 // declarationLines returns e's range from its file, under whichever
@@ -1093,7 +1077,7 @@ func runPrepare(ctx context.Context) int {
 	if code != 0 {
 		return code
 	}
-	summary := output.Summarize(st.entries.All(), st.commitLine, st.dispatched, st.warnings, st.ignoreWarnings, st.exclusions, st.knownLanguages)
+	summary := output.Summarize(st.entries.All(), st.commitLine, st.dispatched, st.warnings, st.ignoreWarnings, st.exclusions)
 	fmt.Fprint(stdout, output.Format(summary, nil))
 	return 0
 }

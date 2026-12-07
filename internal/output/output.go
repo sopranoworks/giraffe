@@ -262,8 +262,8 @@ type Summary struct {
 	// Page 1 only; nil when there is none.
 	TopOutline *Outline
 	// Languages and ByExt are the two ## index breakdowns:
-	// what turns "0 symbols" into "go 0 | unknown 181099" for a
-	// repository giraffe cannot extract from at all, plus the raw
+	// what turns "0 symbols" into "unknown 181099" for a repository
+	// giraffe cannot extract from at all, plus the raw
 	// extension counts underneath it — a fact requiring no judgement,
 	// unlike the guess an extension-to-language table would encode.
 	// Pre-rendered here, not left as raw counts, so Format stays a pure
@@ -287,26 +287,16 @@ type Summary struct {
 }
 
 // Summarize computes a Summary from the full current entry set and the
-// stats of the Refresh that produced it. knownLanguages names every
-// language this build could possibly report (a registered extractor's
-// own name, or a name an operator assigned via index.LoadExtensions —
-// its own file since , .giraffe/exclude before it —
-// from every root) — used only to give the ## index breakdown visibility
-// into a known language with zero matches ("go 0, unknown
-// 181099" for  is accurate precisely because Go is known
-// and genuinely absent). A plain list of opaque names, the same
-// treatment Kind and Scope values already get — this
-// package still never imports the lang package itself.
-func Summarize(entries iter.Seq[entry.Entry], commit string, dispatched int, warnings, notices, exclusions, knownLanguages []string) Summary {
+// stats of the Refresh that produced it. The ## index breakdown names
+// only the languages that have entries in this index:
+// a language with no entries is absent from the line, not "0".
+func Summarize(entries iter.Seq[entry.Entry], commit string, dispatched int, warnings, notices, exclusions []string) Summary {
 	projects := make(map[string]bool)
 	positions := make(map[string]bool)
 	languages := make(map[string]bool) // known langs only — see ShowLang
 	extsByLang := make(map[string]map[string]bool)
 	var undocExported, undocPackage, symbols int
-	langCounts := make(map[string]int, len(knownLanguages)+1)
-	for _, l := range knownLanguages {
-		langCounts[l] = 0 // seeded so a known language with no matches still reads as "0", not absent
-	}
+	langCounts := make(map[string]int)
 	extCounts := make(map[string]int)
 	dirCounts := make(map[string]int)
 	dirDoc := make(map[string]string)
@@ -449,8 +439,8 @@ const unknownLang = "unknown"
 // same way unknownLang is not.
 const noExt = "(none)"
 
-// unknownLang and noExt labels are applied, and the "go 0, unknown
-// 181099" style breakdown lines built, inline in Summarize's single
+// unknownLang and noExt labels are applied, and the "go 412 | unknown
+// 181" style breakdown lines built, inline in Summarize's single
 // pass over entries now (avoiding two further full scans of
 // the same iterator) rather than in their own functions ranging over a
 // materialized slice a second and third time — see Summarize.
@@ -802,13 +792,13 @@ func anyNowhere(answers []WordAnswer) bool {
 // sites.
 func textLines(a WordAnswer) string {
 	if a.TextFiles == 0 && len(a.Matches) == 0 {
-		return fmt.Sprintf("text: nor is it in the text of any of the %d source files indexed\n", a.TextSearched)
+		return fmt.Sprintf("text: nor is it in the text of any of the %d files indexed\n", a.TextSearched)
 	}
 	if a.TextFiles == 0 {
-		return fmt.Sprintf("text: in the text of none of the %d source files indexed\n", a.TextSearched)
+		return fmt.Sprintf("text: in the text of none of the %d files indexed\n", a.TextSearched)
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "text: in the text of %d of the %d source files indexed:\n", a.TextFiles, a.TextSearched)
+	fmt.Fprintf(&b, "text: in the text of %d of the %d files indexed:\n", a.TextFiles, a.TextSearched)
 	for _, t := range a.Text {
 		fmt.Fprintf(&b, "    %s\n", t)
 	}

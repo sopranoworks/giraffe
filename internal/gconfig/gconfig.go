@@ -1,8 +1,7 @@
 // Package gconfig is giraffe's global configuration directory, the one
-// place a person's own settings live beside every repository they use
-// : $XDG_CONFIG_HOME/giraffe, or ~/.config/giraffe when
-// XDG_CONFIG_HOME is unset. It holds the extensions file
-// , agents (a person's own coding agents, for `giraffe install`),
+// place a person's own settings live beside every repository they use:
+// $XDG_CONFIG_HOME/giraffe, or ~/.config/giraffe when XDG_CONFIG_HOME
+// is unset. It holds the extensions file, agents (a person's own coding agents, for `giraffe install`),
 // installs.json (where giraffe put the skill), config (settings) and
 // log/ (the usage log).
 package gconfig
@@ -29,8 +28,7 @@ func Dir() string {
 
 // Settings are the values of the `config` file.
 type Settings struct {
-	// Log is whether every invocation appends to the usage log
-	//. On unless `log = off` is set.
+	// Log is whether every invocation appends to the usage log. On unless `log = off` is set.
 	Log bool
 }
 

@@ -1,0 +1,35 @@
+Change: TSX: JSX expressions and type assertions together with JavaScript 0.25.0's JSX rules.
+Source: SegaraRai, SegaraRai/tree-sitter-typescript commit 3107ef3 "fix: fix tsx parsing" (2026-03-28).
+Reason: after 01, TSX files with JSX failed to parse. Part of SegaraRai/master.
+
+diff --git a/common/define-grammar.js b/common/define-grammar.js
+index 6eeb2f8..3b2967d 100644
+--- a/common/define-grammar.js
++++ b/common/define-grammar.js
+@@ -116,6 +116,15 @@ module.exports = function defineGrammar(dialect) {
+         [$.primary_type, $.type_parameter],
+       ] : [
+         [$.jsx_opening_element, $.type_parameter],
++        [$.jsx_keyword_identifier, $.type_parameter],
++        [$.jsx_keyword_identifier, $.constraint],
++        [$.jsx_keyword_identifier, $.type_query],
++        [$.jsx_keyword_identifier, $.primary_type],
++        [$.jsx_keyword_identifier, $.predefined_type],
++        [$.jsx_keyword_identifier, $.true],
++        [$.jsx_keyword_identifier, $.false],
++        [$.jsx_keyword_identifier, $.null],
++        [$.jsx_keyword_identifier, $.this],
+         [$.jsx_namespace_name, $.primary_type],
+       ],
+     ),
+@@ -245,8 +254,8 @@ module.exports = function defineGrammar(dialect) {
+               )),
+               seq(
+                 field('name', choice(
+-                  $.identifier,
+-                  alias($.nested_identifier, $.member_expression),
++                  $._jsx_identifier,
++                  alias($.jsx_member_expression, $.member_expression),
+                 )),
+                 field('type_arguments', optional($.type_arguments)),
+               ),

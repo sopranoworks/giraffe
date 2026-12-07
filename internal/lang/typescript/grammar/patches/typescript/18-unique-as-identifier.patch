@@ -1,0 +1,16 @@
+Change: `unique` as an identifier (outside `unique symbol`).
+Source: giraffe's own fix (combined grammar's commit b1429a0).
+Reason: v0.23.2 with 01 reads `const unique = …` as an error.
+
+diff --git a/common/define-grammar.js b/common/define-grammar.js
+index f23c1b1..6e1cc1a 100644
+--- a/common/define-grammar.js
++++ b/common/define-grammar.js
+@@ -1185,6 +1185,7 @@ module.exports = function defineGrammar(dialect) {
+         'boolean',
+         'string',
+         'symbol',
++        'unique', // : `unique` of `unique symbol` is an identifier elsewhere (`i < unique.length`)
+         'export',
+         'object',
+         'new',

@@ -150,8 +150,7 @@ func Enforce(ctx context.Context, cfg Config) (context.Context, context.CancelFu
 // Watch force-exits the process with a timeout message if ctx expires
 // before done is closed. Call it in a goroutine right after Enforce; close
 // done when the real work finishes normally. onTimeout, when not nil, is
-// given the message just before the process ends, so it can be recorded
-// .
+// given the message just before the process ends, so it can be recorded.
 //
 // A cooperative deadline — checking ctx.Err() in loops — only bounds code
 // that checks. Watch is the backstop for code that does not, or cannot (a

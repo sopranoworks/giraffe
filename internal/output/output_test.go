@@ -10,7 +10,7 @@ import (
 )
 
 func TestFormat_IndexLineAlwaysPresent_EmptySectionsOmitted(t *testing.T) {
-	s := Summarize(slices.Values[[]entry.Entry](nil), "abc1234", 0, nil, nil, nil, nil)
+	s := Summarize(slices.Values[[]entry.Entry](nil), "abc1234", 0, nil, nil, nil)
 	out := Format(s, nil)
 	if !strings.Contains(out, "## index") {
 		t.Fatalf("missing ## index in:\n%s", out)
@@ -31,7 +31,7 @@ func TestFormat_ResultsSection_PasteReadyAttributes(t *testing.T) {
 		{Path: "internal/retry/retry.go", Name: "Retry", Kind: "func", Doc: "retries with backoff", Exported: true,
 			Position: []entry.Position{{Name: "module", Value: "internal/retry"}}},
 	}
-	s := Summarize(slices.Values(entries), "abc1234", 1, nil, nil, nil, nil)
+	s := Summarize(slices.Values(entries), "abc1234", 1, nil, nil, nil)
 	out := Format(s, entries)
 	// module: is not on the line: Go's module is the path's own
 	// directory, which the line already carries.
@@ -56,7 +56,7 @@ func TestFormat_PositionThatRepeatsThePathIsNotPrinted(t *testing.T) {
 		{Path: "internal/station/station.go", Name: "Stop", Kind: "func", Exported: true,
 			Position: []entry.Position{{Name: "module", Value: "github.com/example/station"}}},
 	}
-	s := Summarize(slices.Values(entries), "abc1234", 3, nil, nil, nil, nil)
+	s := Summarize(slices.Values(entries), "abc1234", 3, nil, nil, nil)
 	out := Format(s, entries)
 	if strings.Contains(out, "module:internal/station") {
 		t.Errorf("module: repeats the path's directory and should not print:\n%s", out)
@@ -81,7 +81,7 @@ func TestFormat_LineNumberAndLineTextBothPrint(t *testing.T) {
 		{Path: "internal/retry/retry.go", Name: "Retry", Kind: "func", Doc: "retries with backoff", Exported: true,
 			Line: 14, LineText: "func Retry(ctx context.Context) error {"},
 	}
-	s := Summarize(slices.Values(entries), "abc1234", 1, nil, nil, nil, nil)
+	s := Summarize(slices.Values(entries), "abc1234", 1, nil, nil, nil)
 	out := Format(s, entries)
 	if !strings.Contains(out, "name:Retry kind:func path:internal/retry/retry.go line:14") {
 		t.Fatalf("expected line:14 in the attribute line:\n%s", out)
@@ -102,7 +102,7 @@ func TestFormat_LineIsTheDeclarationsRange(t *testing.T) {
 		{Path: "internal/shop/tallies.go", Name: "ShopTallies", Kind: "type", Exported: true, Line: 23, EndLine: 66},
 		{Path: "internal/shop/tallies.go", Name: "itoa", Kind: "func", Exported: false, Scope: "package", Line: 170, EndLine: 170},
 	}
-	s := Summarize(slices.Values(entries), "abc1234", 1, nil, nil, nil, nil)
+	s := Summarize(slices.Values(entries), "abc1234", 1, nil, nil, nil)
 	out := Format(s, entries)
 	if !strings.Contains(out, "name:ShopTallies kind:type path:internal/shop/tallies.go line:23-66") {
 		t.Fatalf("expected line:23-66 on the ranged declaration:\n%s", out)
@@ -119,7 +119,7 @@ func TestFormat_NoLineForAFileEntry(t *testing.T) {
 	entries := []entry.Entry{
 		{Path: "README.md", Name: "README", Kind: entry.KindFile, Exported: true},
 	}
-	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil, nil)
+	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil)
 	out := Format(s, entries)
 	if strings.Contains(out, "line:") {
 		t.Fatalf("expected no line: attribute for a file entry:\n%s", out)
@@ -131,7 +131,7 @@ func TestFormat_TruncatesAtEightResults(t *testing.T) {
 	for i := 0; i < 12; i++ {
 		entries = append(entries, entry.Entry{Path: "a/b.go", Name: "X", Kind: "func"})
 	}
-	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil, nil)
+	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil)
 	out := Format(s, entries)
 	if got := strings.Count(out, "name:X"); got != PageSize {
 		t.Fatalf("expected exactly %d result lines, got %d:\n%s", PageSize, got, out)
@@ -146,7 +146,7 @@ func TestFormat_TruncatesAtEightResults(t *testing.T) {
 
 func TestFormat_QuotesValuesWithWhitespace(t *testing.T) {
 	entries := []entry.Entry{{Path: "a b.go", Name: "X", Kind: "func"}}
-	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil, nil)
+	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil)
 	out := Format(s, entries)
 	if !strings.Contains(out, "path:'a b.go'") {
 		t.Fatalf("expected a whitespace-containing value to be single-quoted:\n%s", out)
@@ -158,7 +158,7 @@ func TestFormat_ScopePackageIsLabelled_ExportedIsImplicit(t *testing.T) {
 		{Path: "a.go", Name: "Exported", Kind: "func", Scope: "exported", Exported: true},
 		{Path: "b.go", Name: "unexported", Kind: "func", Scope: "package", Exported: false},
 	}
-	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil, nil)
+	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil)
 	out := Format(s, entries)
 	if !strings.Contains(out, "name:unexported kind:func path:b.go scope:package") {
 		t.Fatalf("expected scope:package on the unexported entry's line:\n%s", out)
@@ -176,7 +176,7 @@ func TestFormat_TestIsLabelled_ProductionIsImplicit(t *testing.T) {
 		{Path: "a.go", Name: "Prod", Kind: "func", Exported: true},
 		{Path: "a_test.go", Name: "TestProd", Kind: "func", Exported: true, Test: true},
 	}
-	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil, nil)
+	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil)
 	out := Format(s, entries)
 	if !strings.Contains(out, "name:TestProd kind:func path:a_test.go test:true") {
 		t.Fatalf("expected test:true on the test entry's line:\n%s", out)
@@ -193,7 +193,7 @@ func TestFormat_UndocumentedReportedByScope(t *testing.T) {
 		{Path: "c.go", Name: "c", Kind: "func", Exported: false},
 		{Path: "d.go", Name: "d", Kind: "func", Exported: false},
 	}
-	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil, nil)
+	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil)
 	out := Format(s, nil)
 	// one mixed count reads as a regression that did not
 	// happen once package-scope entries (documented far less often)
@@ -204,7 +204,7 @@ func TestFormat_UndocumentedReportedByScope(t *testing.T) {
 }
 
 func TestFormat_TryNextOnlyRendersWhenEmptyAndPopulated(t *testing.T) {
-	s := Summarize(slices.Values[[]entry.Entry](nil), "abc1234", 0, nil, nil, nil, nil)
+	s := Summarize(slices.Values[[]entry.Entry](nil), "abc1234", 0, nil, nil, nil)
 	s.TryNext = []string{"names in the index starting the same way: Retry"}
 	out := Format(s, nil)
 	if !strings.Contains(out, "## try next\nnames in the index starting the same way: Retry\n") {
@@ -212,14 +212,14 @@ func TestFormat_TryNextOnlyRendersWhenEmptyAndPopulated(t *testing.T) {
 	}
 
 	entries := []entry.Entry{{Path: "a.go", Name: "X", Kind: "func", Exported: true}}
-	s2 := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil, nil)
+	s2 := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil)
 	s2.TryNext = []string{"should not appear"}
 	out2 := Format(s2, entries)
 	if strings.Contains(out2, "## try next") {
 		t.Fatalf("expected no ## try next section when there are matches:\n%s", out2)
 	}
 
-	s3 := Summarize(slices.Values[[]entry.Entry](nil), "abc1234", 0, nil, nil, nil, nil)
+	s3 := Summarize(slices.Values[[]entry.Entry](nil), "abc1234", 0, nil, nil, nil)
 	out3 := Format(s3, nil)
 	if strings.Contains(out3, "## try next") {
 		t.Fatalf("expected no ## try next section when nothing was found to offer:\n%s", out3)
@@ -235,7 +235,7 @@ func TestFormat_FileEntriesDoNotCountAsUndocumented(t *testing.T) {
 		{Path: "a.go", Name: "a", Kind: entry.KindFile, Exported: true},
 		{Path: "a.go", Name: "A", Kind: "func", Exported: true, Doc: "documented"},
 	}
-	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil, nil)
+	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil)
 	out := Format(s, nil)
 	if !strings.Contains(out, "undocumented 0 exported, 0 package") {
 		t.Fatalf("expected the file entry to be excluded from the undocumented count:\n%s", out)
@@ -253,7 +253,7 @@ func TestFormat_LanguageBreakdownAndLangAttribute(t *testing.T) {
 		{Path: "b.c", Name: "b", Kind: "func", Exported: true, Ext: "c", Lang: "c"},
 		{Path: "README.md", Name: "README", Kind: entry.KindFile, Exported: true, Ext: "md", Lang: ""},
 	}
-	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil, nil)
+	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil)
 	out := Format(s, entries)
 	if !strings.Contains(out, "languages: c 1 | go 1 | unknown 1") {
 		t.Fatalf("expected a per-language breakdown line with an unknown bucket:\n%s", out)
@@ -268,7 +268,7 @@ func TestFormat_LangOmittedForASingleKnownLanguageIndex(t *testing.T) {
 		{Path: "a.go", Name: "A", Kind: "func", Exported: true, Ext: "go", Lang: "go"},
 		{Path: "README.md", Name: "README", Kind: entry.KindFile, Exported: true, Ext: "md", Lang: ""},
 	}
-	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil, nil)
+	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil)
 	out := Format(s, entries)
 	if strings.Contains(out, "lang:go") {
 		t.Fatalf("expected no lang: attribute when only one known language is present:\n%s", out)
@@ -290,7 +290,7 @@ func TestFormat_ExtOmittedWhenRecoverableFromLang_PrintedWhenItVaries(t *testing
 		{Path: "c.c", Name: "C", Kind: "func", Exported: true, Ext: "c", Lang: "c"},
 		{Path: "README", Name: "README", Kind: entry.KindFile, Exported: true, Ext: "", Lang: ""},
 	}
-	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil, nil)
+	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil)
 	out := Format(s, entries)
 	if strings.Contains(out, "ext:go") {
 		t.Fatalf("expected ext:go to be omitted (go has one observed extension, recoverable from lang):\n%s", out)
@@ -310,7 +310,7 @@ func TestFormat_ExtOmittedWhenRecoverableFromLang_PrintedWhenItVaries(t *testing
 // gated on whether ext varies.
 func TestFormat_ExtPrintsAloneWhenLangUnknown(t *testing.T) {
 	entries := []entry.Entry{{Path: "notes.md", Name: "notes", Kind: entry.KindFile, Exported: true, Ext: "md", Lang: ""}}
-	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil, nil)
+	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil)
 	out := Format(s, entries)
 	if !strings.Contains(out, "ext:md") {
 		t.Fatalf("expected ext:md to print when lang is unknown:\n%s", out)
@@ -415,7 +415,7 @@ func TestFormatFrom_Page(t *testing.T) {
 			Kind: "func", Exported: true,
 		})
 	}
-	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil, nil)
+	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil)
 
 	page1 := Format(s, entries)
 	if !strings.Contains(page1, "name:Sym0") || strings.Contains(page1, "name:Sym8") {
@@ -442,7 +442,7 @@ func TestFormatFrom_Page(t *testing.T) {
 // offset-past-the-end had.
 func TestFormatFrom_PageBeyondEnd(t *testing.T) {
 	entries := []entry.Entry{{Path: "a.go", Name: "First", Kind: "func", Exported: true}}
-	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil, nil)
+	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil)
 	out := FormatFrom(s, entries, 5)
 	if strings.Contains(out, "## results") || strings.Contains(out, "## truncated") {
 		t.Fatalf("expected an empty page past the end:\n%s", out)
@@ -478,7 +478,7 @@ func TestFormat_PreambleIncludesIndexHeaderAndBreakdownLines(t *testing.T) {
 }
 
 func TestFormat_WarningsAndExclusions(t *testing.T) {
-	s := Summarize(slices.Values[[]entry.Entry](nil), "abc1234", 0, []string{"x.go: syntax error"}, nil, []string{"vendor/"}, nil)
+	s := Summarize(slices.Values[[]entry.Entry](nil), "abc1234", 0, []string{"x.go: syntax error"}, nil, []string{"vendor/"})
 	out := Format(s, nil)
 	if !strings.Contains(out, "## warnings") {
 		t.Fatalf("expected ## warnings section:\n%s", out)
@@ -491,19 +491,21 @@ func TestFormat_WarningsAndExclusions(t *testing.T) {
 	}
 }
 
-// TestFormat_KnownLanguageWithZeroMatchesStillNamed: "go 0,
-// unknown 181099" is  own worked example for
-// — a registered language giraffe genuinely checked for
-// and found nothing must still be named, distinct from a language it
-// has no extractor for at all.
-func TestFormat_KnownLanguageWithZeroMatchesStillNamed(t *testing.T) {
+// TestFormat_NoZeroLanguages: the languages line
+// names only languages with entries in this index; a registered language
+// with none is absent, not "0".
+func TestFormat_NoZeroLanguages(t *testing.T) {
 	entries := []entry.Entry{
 		{Path: "README.md", Name: "README", Kind: entry.KindFile, Exported: true, Ext: "md", Lang: ""},
+		{Path: "a.go", Name: "a", Kind: entry.KindFile, Exported: true, Ext: "go", Lang: "go"},
 	}
-	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil, []string{"go"})
+	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil)
 	out := Format(s, entries)
-	if !strings.Contains(out, "languages: unknown 1 | go 0") {
-		t.Fatalf("expected go to be named at 0 rather than omitted:\n%s", out)
+	if !strings.Contains(out, "languages: go 1 | unknown 1\n") {
+		t.Fatalf("expected go and unknown only:\n%s", out)
+	}
+	if strings.Contains(out, "typescript") {
+		t.Fatalf("a language with no entries is named:\n%s", out)
 	}
 }
 
@@ -545,7 +547,7 @@ func TestResultLine_SizeAndDeclCount(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := Summarize(slices.Values([]entry.Entry{tt.e}), "abc1234", 0, nil, nil, nil, nil)
+			s := Summarize(slices.Values([]entry.Entry{tt.e}), "abc1234", 0, nil, nil, nil)
 			out := Format(s, []entry.Entry{tt.e})
 			for _, w := range tt.want {
 				if !strings.Contains(out, w) {
@@ -575,7 +577,7 @@ func TestSummarize_PackagesCountsOnlyThePrimaryPosition(t *testing.T) {
 		{Name: "crates", Kind: "field", Exported: false,
 			Position: []entry.Position{{Name: "module", Value: "internal/station"}, {Name: "type", Value: "Station"}}},
 	}
-	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil, nil)
+	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil)
 	if s.Packages != 1 {
 		t.Errorf("Packages = %d, want 1 (one module, despite two secondary position pairs)", s.Packages)
 	}
@@ -584,7 +586,7 @@ func TestSummarize_PackagesCountsOnlyThePrimaryPosition(t *testing.T) {
 func TestFormat_NoticesRenderWithoutTheUnparsedLabel(t *testing.T) {
 	// A notice (e.g. "the local cache is not git-ignored") is not a parse
 	// failure; labelling it "unparsed:" would be actively misleading.
-	s := Summarize(slices.Values[[]entry.Entry](nil), "abc1234", 0, nil, []string{".giraffe/local is not ignored by git"}, nil, nil)
+	s := Summarize(slices.Values[[]entry.Entry](nil), "abc1234", 0, nil, []string{".giraffe/local is not ignored by git"}, nil)
 	out := Format(s, nil)
 	if !strings.Contains(out, "\n.giraffe/local is not ignored by git\n") {
 		t.Fatalf("expected the notice verbatim, without an unparsed: prefix:\n%s", out)
@@ -729,7 +731,7 @@ func TestTruncated_PrintsPasteableCommands(t *testing.T) {
 		}
 		entries = append(entries, entry.Entry{Path: p, Name: fmt.Sprintf("Sym%d", i), Kind: "func", Exported: true})
 	}
-	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil, nil)
+	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil)
 	s.Call = Call{Query: "kind:func path:core", Words: []string{"usages", "parcels overflow"}}
 	out := Format(s, entries)
 	for _, want := range []string{
@@ -831,11 +833,11 @@ func TestFormatWords_CommandPrintedOnce(t *testing.T) {
 func TestFormatWords_NoneWithText(t *testing.T) {
 	s := Summary{Commit: "abc1234", Symbols: 10, Call: Call{Words: []string{"telex"}}}
 	out := FormatWords(s, []WordAnswer{{Word: "telex", Words: []string{"telex"}, TextSearched: 7}}, 1)
-	if !strings.Contains(out, "none: no name, doc comment or path among the index's 10 entries contains telex\ntext: nor is it in the text of any of the 7 source files indexed\n") {
+	if !strings.Contains(out, "none: no name, doc comment or path among the index's 10 entries contains telex\ntext: nor is it in the text of any of the 7 files indexed\n") {
 		t.Fatalf("none with an empty text search:\n%s", out)
 	}
 	out = FormatWords(s, []WordAnswer{{Word: "telex", Words: []string{"telex"}, TextSearched: 7, TextFiles: 2, Text: []string{"a.go:3: x := \"telex\""}}}, 1)
-	if !strings.Contains(out, "text: in the text of 2 of the 7 source files indexed:\n    a.go:3: x := \"telex\"\n    +1 more files\n") {
+	if !strings.Contains(out, "text: in the text of 2 of the 7 files indexed:\n    a.go:3: x := \"telex\"\n    +1 more files\n") {
 		t.Fatalf("none with text sites:\n%s", out)
 	}
 }
@@ -849,7 +851,7 @@ func TestFormatWords_LayoutOnNowhere(t *testing.T) {
 		{Path: "crate/x.go", Name: "X", Kind: "func", Line: 1},
 		{Path: "station/c.go", Name: "C", Kind: "func", Line: 1},
 	}
-	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil, nil)
+	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil)
 	s.Call = Call{Words: []string{"telex"}}
 	out := FormatWords(s, []WordAnswer{{Word: "telex", Words: []string{"telex"}, TextSearched: 3}}, 1)
 	if !strings.Contains(out, "\n## layout\ncrate/ 2 — Package crate runs crates.\nstation/ 1\n") {

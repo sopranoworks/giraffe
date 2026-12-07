@@ -1,0 +1,20 @@
+Change: import types followed by array or indexed-access suffixes (`import("m").T[]`, `import("m").T["k"]`).
+Source: David Baker Effendi, BrokkAi/tree-sitter-typescript commit a2a2e57 (2026-10-04, "#1").
+Reason: v0.23.2 recovers these with MISSING nodes and loses the declaration.
+
+diff --git a/common/define-grammar.js b/common/define-grammar.js
+index b9a909c..4119a79 100644
+--- a/common/define-grammar.js
++++ b/common/define-grammar.js
+@@ -794,7 +794,11 @@ module.exports = function defineGrammar(dialect) {
+         field('type', $.type),
+       )),
+ 
++      // Import types are primary types so array and indexed-access suffixes
++      // compose with them, just as they do with ordinary type references.
+       primary_type: $ => choice(
++        prec(-1, alias($._type_query_member_expression_in_type_annotation, $.member_expression)),
++        prec(-1, alias($._type_query_call_expression_in_type_annotation, $.call_expression)),
+         $.parenthesized_type,
+         $.predefined_type,
+         $._type_identifier,

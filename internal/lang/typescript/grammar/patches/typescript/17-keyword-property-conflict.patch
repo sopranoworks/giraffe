@@ -1,0 +1,38 @@
+Change: narrows 06's keyword-property conflicts: a generic call with an object type argument (`f<{ a: b }>(x)`)
+        is read as a call again.
+Source: giraffe's own fix (combined grammar's commit 3951d78).
+Reason: 06's conflicts made such calls ambiguous and read them as errors.
+
+diff --git a/common/define-grammar.js b/common/define-grammar.js
+index 0b30171..f23c1b1 100644
+--- a/common/define-grammar.js
++++ b/common/define-grammar.js
+@@ -87,9 +87,6 @@ module.exports = function defineGrammar(dialect) {
+ 
+       [$._call_signature, $.function_type],
+       [$._call_signature, $.constructor_type],
+-      [$.method_signature, $._type_property_name],
+-      [$.method_definition, $.method_signature, $._type_property_name],
+-      [$.pair, $.pair_pattern, $._type_property_name],
+ 
+       [$.primary_expression, $._parameter_name],
+       [$.primary_expression, $._parameter_name, $.primary_type],
+@@ -1079,15 +1076,13 @@ module.exports = function defineGrammar(dialect) {
+         optional('static'),
+         optional($.override_modifier),
+         optional('readonly'),
+-        field('name', $._type_property_name),
++        field('name', choice($._property_name, $._type_keyword_property_name)),
+         optional('?'),
+         field('type', optional($.type_annotation)),
+       ),
+ 
+-      _type_property_name: $ => choice(
+-        $._property_name,
+-        alias(choice('abstract', 'in', 'instanceof'), $.property_identifier),
+-      ),
++      // BrokkAi's keyword property names, narrowed to the keywords so that ordinary names stay unambiguous
++      _type_keyword_property_name: $ => alias(choice('abstract', 'in', 'instanceof'), $.property_identifier),
+ 
+       _type_member_semicolon: $ => choice($._type_member_automatic_semicolon, ';'),
+ 

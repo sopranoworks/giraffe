@@ -1,0 +1,133 @@
+Change: generic import member types, keyword type properties after a newline, `abstract override readonly` fields.
+Source: David Baker Effendi, BrokkAi/tree-sitter-typescript commit 2e658ae (2026-09-22), including the generic
+        import type fix of upstream pull request #365 (elecnix). Applied over 01-05 with conflicts resolved by
+        hand (class field modifiers: accessor together with abstract override readonly).
+Reason: v0.23.2 reads these as errors.
+
+diff --git a/common/define-grammar.js b/common/define-grammar.js
+index 1b6bca0..b9a909c 100644
+--- a/common/define-grammar.js
++++ b/common/define-grammar.js
+@@ -6,6 +6,7 @@ module.exports = function defineGrammar(dialect) {
+ 
+     externals: ($, previous) => previous.concat([
+       $._function_signature_automatic_semicolon,
++      $._type_member_automatic_semicolon,
+       $.__error_recovery,
+     ]),
+ 
+@@ -78,12 +79,16 @@ module.exports = function defineGrammar(dialect) {
+ 
+       // This appears to be necessary to parse a parenthesized class expression
+       [$.class],
++      [$._type_query_member_expression_in_type_annotation],
+ 
+       [$.nested_identifier, $.nested_type_identifier, $.primary_expression],
+       [$.nested_identifier, $.nested_type_identifier],
+ 
+       [$._call_signature, $.function_type],
+       [$._call_signature, $.constructor_type],
++      [$.method_signature, $._type_property_name],
++      [$.method_definition, $.method_signature, $._type_property_name],
++      [$.pair, $.pair_pattern, $._type_property_name],
+ 
+       [$.primary_expression, $._parameter_name],
+       [$.primary_expression, $._parameter_name, $.primary_type],
+@@ -149,7 +154,7 @@ module.exports = function defineGrammar(dialect) {
+         )),
+         choice(
+           seq(optional('static'), optional($.override_modifier), optional('readonly'), optional('accessor')),
+-          seq(optional('abstract'), optional('readonly'), optional('accessor')),
++          seq(optional('abstract'), optional($.override_modifier), optional('readonly'), optional('accessor')),
+           seq(optional('readonly'), optional('abstract'), optional('accessor')),
+         ),
+         field('name', $._property_name),
+@@ -731,6 +736,7 @@ module.exports = function defineGrammar(dialect) {
+           $.private_property_identifier,
+           alias($.identifier, $.property_identifier),
+         )),
++        optional($.type_arguments),
+       ),
+       _type_query_call_expression_in_type_annotation: $ => seq(
+         field('function', choice(
+@@ -993,7 +999,7 @@ module.exports = function defineGrammar(dialect) {
+         optional(seq(
+           optional(choice(',', ';')),
+           sepBy1(
+-            choice(',', $._semicolon),
++            choice(',', $._type_member_semicolon),
+             choice(
+               $.export_statement,
+               $.property_signature,
+@@ -1003,7 +1009,7 @@ module.exports = function defineGrammar(dialect) {
+               $.method_signature,
+             ),
+           ),
+-          optional(choice(',', $._semicolon)),
++          optional(choice(',', $._type_member_semicolon)),
+         )),
+         choice('}', '|}'),
+       ),
+@@ -1015,11 +1021,18 @@ module.exports = function defineGrammar(dialect) {
+         optional('static'),
+         optional($.override_modifier),
+         optional('readonly'),
+-        field('name', $._property_name),
++        field('name', $._type_property_name),
+         optional('?'),
+         field('type', optional($.type_annotation)),
+       ),
+ 
++      _type_property_name: $ => choice(
++        $._property_name,
++        alias(choice('abstract', 'in', 'instanceof'), $.property_identifier),
++      ),
++
++      _type_member_semicolon: $ => choice($._type_member_automatic_semicolon, ';'),
++
+       _call_signature: $ => seq(
+         field('type_parameters', optional($.type_parameters)),
+         field('parameters', $.formal_parameters),
+diff --git a/common/scanner.h b/common/scanner.h
+index 23b78b5..8fd24ee 100644
+--- a/common/scanner.h
++++ b/common/scanner.h
+@@ -12,6 +12,7 @@ enum TokenType {
+     REGEX_PATTERN,
+     JSX_TEXT,
+     FUNCTION_SIGNATURE_AUTOMATIC_SEMICOLON,
++    TYPE_MEMBER_AUTOMATIC_SEMICOLON,
+     ERROR_RECOVERY,
+ };
+ 
+@@ -80,7 +81,9 @@ static bool scan_whitespace_and_comments(TSLexer *lexer, bool *scanned_comment)
+ }
+ 
+ static bool scan_automatic_semicolon(TSLexer *lexer, const bool *valid_symbols, bool *scanned_comment) {
+-    lexer->result_symbol = AUTOMATIC_SEMICOLON;
++    lexer->result_symbol = valid_symbols[TYPE_MEMBER_AUTOMATIC_SEMICOLON]
++                               ? TYPE_MEMBER_AUTOMATIC_SEMICOLON
++                               : AUTOMATIC_SEMICOLON;
+     lexer->mark_end(lexer);
+ 
+     for (;;) {
+@@ -165,6 +168,9 @@ static bool scan_automatic_semicolon(TSLexer *lexer, const bool *valid_symbols,
+             // Don't insert a semicolon before `in` or `instanceof`, but do insert one
+             // before an identifier.
+         case 'i':
++            if (valid_symbols[TYPE_MEMBER_AUTOMATIC_SEMICOLON]) {
++                return true;
++            }
+             skip(lexer);
+ 
+             if (lexer->lookahead != 'n') {
+@@ -326,7 +332,8 @@ static inline bool external_scanner_scan(void *payload, TSLexer *lexer, const bo
+         return true;
+     }
+ 
+-    if (valid_symbols[AUTOMATIC_SEMICOLON] || valid_symbols[FUNCTION_SIGNATURE_AUTOMATIC_SEMICOLON]) {
++    if (valid_symbols[AUTOMATIC_SEMICOLON] || valid_symbols[FUNCTION_SIGNATURE_AUTOMATIC_SEMICOLON] ||
++        valid_symbols[TYPE_MEMBER_AUTOMATIC_SEMICOLON]) {
+         bool scanned_comment = false;
+         bool ret = scan_automatic_semicolon(lexer, valid_symbols, &scanned_comment);
+         if (!ret && !scanned_comment && valid_symbols[TERNARY_QMARK] && lexer->lookahead == '?') {

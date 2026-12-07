@@ -209,3 +209,45 @@ func TestNameLike(t *testing.T) {
 		}
 	}
 }
+
+// TestTextSites_ReadsEveryIndexedTextFile: a word
+// that is only in a document or a data file is found — a file with no
+// language is read too — and a binary file is not.
+func TestTextSites_ReadsEveryIndexedTextFile(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"a.go":      "package a\n",
+		"notes.md":  "# Notes\n\nthe quokkaword lives here\n",
+		"data.json": "{\"key\": \"jsononlyword\"}\n",
+		"image.bin": "\x00\x01quokkaword\x00",
+		"lib/x.ts":  "export const y = 1\n",
+	}
+	var es []entry.Entry
+	for p, c := range files {
+		if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(p)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, p), []byte(c), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		lang := ""
+		switch filepath.Ext(p) {
+		case ".go":
+			lang = "go"
+		case ".ts":
+			lang = "typescript"
+		}
+		es = append(es, entry.FileEntry(p, "p", lang))
+	}
+	st := searchState{roots: []rootSource{{dir: dir, src: query.Slice(es)}}}
+	sites, n, searched := st.textSites("quokkaword")
+	if n != 1 || len(sites) != 1 || !strings.HasPrefix(sites[0], "notes.md:3:") {
+		t.Errorf("quokkaword: sites %v in %d files, want notes.md:3 only", sites, n)
+	}
+	if searched != 4 {
+		t.Errorf("searched %d files, want 4 (every text file, not the binary one)", searched)
+	}
+	if sites, n, _ := st.textSites("jsononlyword"); n != 1 || !strings.HasPrefix(sites[0], "data.json:1:") {
+		t.Errorf("jsononlyword: sites %v in %d files, want data.json:1", sites, n)
+	}
+}

@@ -447,3 +447,35 @@ func TestHelper(t *T) {
 		}
 	}
 }
+
+// TestExtract_SyntaxErrorKeepsTheRest: a syntax error
+// does not drop the file. What go/parser's partial AST still holds —
+// the declarations before the error, the one it is in, and those its
+// recovery reaches after it — is kept, the file is handled, and the
+// error comes back as a diagnostic.
+func TestExtract_SyntaxErrorKeepsTheRest(t *testing.T) {
+	for _, c := range []struct {
+		src  string
+		want []string
+	}{
+		{"package p\n\n// Before is fine.\nfunc Before() {}\n\nfunc Broken() {\n\tx := := 1\n}\n", []string{"func Before", "func Broken"}},
+		{"package p\n\nfunc Before() {}\n\nvar x = = 1\n\ntype T struct{ F int }\n", []string{"func Before", "var x", "type T", "field F"}},
+	} {
+		entries, _, handled, err := Extract(scanner.WithContent("p/broken.go", []byte(c.src)), "giraffe", nil)
+		if !handled {
+			t.Fatalf("handled = false, want true: a syntax error must not drop the file")
+		}
+		if err == nil {
+			t.Error("want the syntax error as a diagnostic")
+		}
+		got := map[string]bool{}
+		for _, e := range entries[1:] {
+			got[e.Kind+" "+e.Name] = true
+		}
+		for _, w := range c.want {
+			if !got[w] {
+				t.Errorf("missing %q among %v", w, got)
+			}
+		}
+	}
+}

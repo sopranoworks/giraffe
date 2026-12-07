@@ -127,17 +127,6 @@ func TestExtract_GoModuleDirectoryClaimMovesItFirst(t *testing.T) {
 	}
 }
 
-// TestRegisteredNames_ExcludesTheGenericModulesOwnEmptyName: the
-// generic module answers to no language name of its own, so it must
-// never appear as a spurious entry in the breakdown ## index gives
-// every known language.
-func TestRegisteredNames_ExcludesTheGenericModulesOwnEmptyName(t *testing.T) {
-	got := RegisteredNames()
-	if len(got) != 1 || got[0] != "go" {
-		t.Errorf("RegisteredNames() = %v, want exactly [\"go\"]", got)
-	}
-}
-
 // TestRegisteredMarkers_NamesGoModOnce: the one
 // place go.mod is named as a root marker is the golang module; this is
 // how scanner's root discovery learns it.

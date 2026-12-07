@@ -158,7 +158,7 @@ func createStore(root string) (*Store, error) {
 		return nil, fmt.Errorf("create %s/%s: %w", Dir, cacheDir, err)
 	}
 	if os.IsNotExist(statErr) {
-		// a .giraffe/ giraffe creates ignores itself, so
+		// A .giraffe/ giraffe creates ignores itself, so
 		// the cache is never committed and no .gitignore of the
 		// repository's is touched. An existing .giraffe/ is the
 		// operator's, and left as it is.

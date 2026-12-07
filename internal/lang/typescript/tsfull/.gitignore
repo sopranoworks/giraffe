@@ -1,0 +1,4 @@
+# written by ../grammar/regenerate.sh; built only with -tags giraffe_full
+*.c
+*.h
+LICENSE-*

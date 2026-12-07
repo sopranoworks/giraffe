@@ -15,13 +15,16 @@ Implemented:
 - `giraffe install` and `giraffe update`, which put giraffe's skill where coding agents read it.
 - A local usage log (off with one setting).
 
-**Go is the only language with a declaration extractor.** Files in any other language are indexed as files only: a search can find them by path and by the text in them, but giraffe does not read their declarations.
+**Go and TypeScript are the languages with a declaration extractor** (TypeScript: `.ts`, `.mts`, `.cts`, `.d.ts` and `.tsx`). Files in any other language are indexed as files only: a search can find them by path and by the text in them, but giraffe does not read their declarations.
 
 ## Install
 
     go install github.com/sopranoworks/giraffe/cmd/giraffe@latest
 
-This needs a Go toolchain; the binary lands in `$(go env GOPATH)/bin`, which should be on your `PATH`.
+This needs a Go toolchain and a C compiler: giraffe reads TypeScript with tree-sitter, which cgo compiles from C. The binary lands in `$(go env GOPATH)/bin`, which should be on your `PATH`.
+
+- **Linux:** gcc or clang on the `PATH` (on Debian and Ubuntu, `sudo apt install build-essential`). cgo is on by default when a compiler is found; if `CGO_ENABLED=0` is set in your environment, unset it.
+- **macOS:** the Xcode Command Line Tools (`xcode-select --install`), which provide clang.
 
 ## Install the skill
 
@@ -83,3 +86,5 @@ To turn it off, put this line in `~/.config/giraffe/config`:
 ## License
 
 This project is licensed under the **MIT License** — see [LICENSE](LICENSE) for the full text.
+
+giraffe also carries code from other projects, under their own licences: [THIRD_PARTY.md](THIRD_PARTY.md) lists each one, with the Go modules giraffe depends on.

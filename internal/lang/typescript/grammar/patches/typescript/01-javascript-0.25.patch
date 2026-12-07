@@ -1,0 +1,83 @@
+Change: build on tree-sitter-javascript 0.25.0: `using` declarations come from JavaScript's own using_declaration,
+        so the `using` prefix on assignment_expression goes; decorator_parenthesized_expression takes any expression.
+Source: Bobby Bonestell, upstream pull request tree-sitter-typescript#357 (commits f219ddd, 2545b02), merged into
+        SegaraRai/tree-sitter-typescript at e6e159a (2026-03-28).
+Reason: v0.23.2 is written against tree-sitter-javascript 0.23; these patches use JavaScript 0.25.0, whose
+        reserved-word sets and using declarations the rest of the patches depend on. The manifest pins
+        tree-sitter-javascript 0.25.0 for this (package.json "overrides").
+
+diff --git a/common/define-grammar.js b/common/define-grammar.js
+index efb0b76..6eeb2f8 100644
+--- a/common/define-grammar.js
++++ b/common/define-grammar.js
+@@ -196,7 +196,6 @@ module.exports = function defineGrammar(dialect) {
+       )),
+ 
+       assignment_expression: $ => prec.right('assign', seq(
+-        optional('using'),
+         field('left', choice($.parenthesized_expression, $._lhs_expression)),
+         '=',
+         field('right', $.expression),
+@@ -410,13 +409,11 @@ module.exports = function defineGrammar(dialect) {
+         field('arguments', $.arguments),
+       )),
+ 
++      // Simplified from upstream's restricted choices to allow any expression,
++      // supporting patterns like @(super.decorate) and complex decorator expressions.
+       decorator_parenthesized_expression: $ => seq(
+         '(',
+-        choice(
+-          $.identifier,
+-          alias($.decorator_member_expression, $.member_expression),
+-          alias($.decorator_call_expression, $.call_expression),
+-        ),
++        $.expression,
+         ')',
+       ),
+ 
+@@ -1102,9 +1099,7 @@ module.exports = function defineGrammar(dialect) {
+  * Creates a rule to match one or more of the rules separated by a comma
+  *
+  * @param {RuleOrLiteral} rule
+- *
+- * @return {SeqRule}
+- *
++ * @returns {SeqRule}
+  */
+ function commaSep1(rule) {
+   return sepBy1(',', rule);
+@@ -1114,9 +1109,7 @@ function commaSep1(rule) {
+  * Creates a rule to optionally match one or more of the rules separated by a comma
+  *
+  * @param {RuleOrLiteral} rule
+- *
+- * @return {SeqRule}
+- *
++ * @returns {SeqRule}
+  */
+ function commaSep(rule) {
+   return sepBy(',', rule);
+@@ -1126,10 +1119,8 @@ function commaSep(rule) {
+  * Creates a rule to optionally match one or more of the rules separated by a separator
+  *
+  * @param {RuleOrLiteral} sep
+- *
+  * @param {RuleOrLiteral} rule
+- *
+- * @return {ChoiceRule}
++ * @returns {ChoiceRule}
+  */
+ function sepBy(sep, rule) {
+   return optional(sepBy1(sep, rule));
+@@ -1139,10 +1130,8 @@ function sepBy(sep, rule) {
+  * Creates a rule to match one or more of the rules separated by a separator
+  *
+  * @param {RuleOrLiteral} sep
+- *
+  * @param {RuleOrLiteral} rule
+- *
+- * @return {SeqRule}
++ * @returns {SeqRule}
+  */
+ function sepBy1(sep, rule) {
+   return seq(rule, repeat(seq(sep, rule)));

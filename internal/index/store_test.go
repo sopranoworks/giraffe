@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// a .giraffe/ giraffe creates ignores itself; one that
+// A .giraffe/ giraffe creates ignores itself; one that
 // was already there is left as it is.
 func TestCreateStore_GitignoreOfANewGiraffeDir(t *testing.T) {
 	fresh := t.TempDir()

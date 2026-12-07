@@ -62,11 +62,13 @@ const (
 //
 // handled is false, regardless of err, whenever this module is not the
 // right answer for f — a wrong extension, an
-// extension that matched but content that did not parse, or
-// content that could not even be read. The caller tries the
-// next registered module either way; err, when non-nil, is a
-// diagnostic worth reporting even though the file was
-// not left unhandled.
+// extension that matched but content whose package clause did not
+// parse, or content that could not even be read. The
+// caller tries the next registered module either way; err, when
+// non-nil, is a diagnostic worth reporting even though the file was
+// not left unhandled. A file with a syntax error after its package
+// clause is handled: err carries the error, and the
+// entries are every declaration the parse still gave.
 //
 // A method's Name is its own bare name, never qualified with its
 // receiver's type; the receiver
@@ -99,10 +101,18 @@ func Extract(f scanner.File, project string, assignments map[string]string) (ent
 		return nil, nil, false, err
 	}
 
+	// A syntax error does not drop the file: go/parser
+	// returns the declarations it could still read, before and around the
+	// error, and those are kept, with the error as a diagnostic. Only a
+	// file whose package clause does not parse — likely not Go at all —
+	// is declined; go/parser gives it an empty file, with no name.
 	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, f.Path, content, parser.ParseComments|parser.SkipObjectResolution)
-	if err != nil {
-		return nil, nil, false, fmt.Errorf("parse %s: %w", f.Path, err)
+	file, perr := parser.ParseFile(fset, f.Path, content, parser.ParseComments|parser.SkipObjectResolution|parser.AllErrors)
+	if file == nil || file.Name == nil || file.Name.Name == "" {
+		return nil, nil, false, fmt.Errorf("parse %s: %w", f.Path, perr)
+	}
+	if perr != nil {
+		err = fmt.Errorf("parse %s: %w", f.Path, perr)
 	}
 	lines := strings.Split(string(content), "\n")
 	test := isTestFile(f.Path)
@@ -117,6 +127,9 @@ func Extract(f scanner.File, project string, assignments map[string]string) (ent
 	for _, decl := range file.Decls {
 		switch d := decl.(type) {
 		case *ast.FuncDecl:
+			if d.Name == nil {
+				continue // a partial declaration from a file with errors
+			}
 			if d.Recv != nil {
 				if e, ok := methodEntry(f.Path, project, d, position, fset, lines); ok {
 					decls = append(decls, e)
@@ -184,7 +197,7 @@ func Extract(f scanner.File, project string, assignments map[string]string) (ent
 		decls[i].Lang = langName
 		decls[i].Test = test
 	}
-	return decls, callSites(f.Path, file, fset, test, lines), true, nil
+	return decls, callSites(f.Path, file, fset, test, lines), true, err
 }
 
 // callSites is every call expression in file, one Call per distinct
@@ -435,6 +448,9 @@ func lineRange(fset *token.FileSet, doc *ast.CommentGroup, node ast.Node, lines 
 // guesses — the same defensiveness specNameDocAndPos already applies to
 // a spec it does not recognise).
 func methodEntry(path, project string, d *ast.FuncDecl, base []entry.Position, fset *token.FileSet, lines []string) (entry.Entry, bool) {
+	if len(d.Recv.List) == 0 {
+		return entry.Entry{}, false // `func ( …` in a file with errors
+	}
 	recv := bareTypeName(d.Recv.List[0].Type)
 	if recv == "" {
 		return entry.Entry{}, false

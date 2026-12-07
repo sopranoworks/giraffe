@@ -1,0 +1,25 @@
+Change: `using` as an identifier outside a using declaration (`using(x)`, `const using = …`).
+Source: giraffe's own fix (combined grammar's commit c21402a, first half).
+Reason: after 01 `using` is a keyword everywhere; TypeScript treats it as a contextual keyword.
+
+diff --git a/common/define-grammar.js b/common/define-grammar.js
+index 230c39c..f283408 100644
+--- a/common/define-grammar.js
++++ b/common/define-grammar.js
+@@ -72,6 +72,7 @@ module.exports = function defineGrammar(dialect) {
+     ]),
+ 
+     conflicts: ($, previous) => previous.concat([
++      [$.primary_expression, $.using_declaration], // : `using` as an identifier
+       [$.call_expression, $.instantiation_expression, $.binary_expression],
+       [$.call_expression, $.instantiation_expression, $.binary_expression, $.unary_expression],
+       [$.call_expression, $.instantiation_expression, $.binary_expression, $.update_expression],
+@@ -222,6 +223,8 @@ module.exports = function defineGrammar(dialect) {
+       primary_expression: ($, previous) => choice(
+         previous,
+         $.non_null_expression,
++        // `using` is a contextual keyword; elsewhere it is an identifier
++        alias('using', $.identifier),
+       ),
+ 
+       // If the dialect is regular typescript, we exclude JSX expressions and

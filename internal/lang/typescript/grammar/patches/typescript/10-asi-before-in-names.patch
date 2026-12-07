@@ -1,0 +1,35 @@
+Change: external scanner: automatic semicolon before `in` when `in` is a property or method name (`in: "query"`).
+Source: Mario Nebl, marionebl/tree-sitter-typescript commit f7ad51e (2026-03-27).
+Reason: v0.23.2 reads such an interface member after a newline as an error. Changes common/scanner.h.
+
+diff --git a/common/scanner.h b/common/scanner.h
+index 46529c3..a7a2c88 100644
+--- a/common/scanner.h
++++ b/common/scanner.h
+@@ -174,7 +174,10 @@ static bool scan_automatic_semicolon(TSLexer *lexer, const bool *valid_symbols,
+             return lexer->lookahead != '=';
+ 
+             // Don't insert a semicolon before `in` or `instanceof`, but do insert one
+-            // before an identifier.
++            // before an identifier.  Also insert one before `in` when it is used as
++            // a property/method name (i.e. followed by `:` or `(`), because
++            //   interface Foo { name: string\n  in: string }
++            // must parse `in:` as a property name, not as a keyword operator.
+         case 'i':
+             if (valid_symbols[TYPE_MEMBER_AUTOMATIC_SEMICOLON]) {
+                 return true;
+@@ -186,7 +189,13 @@ static bool scan_automatic_semicolon(TSLexer *lexer, const bool *valid_symbols,
+             }
+             skip(lexer);
+ 
+-            if (!iswalpha(lexer->lookahead)) {
++            if (!iswalpha(lexer->lookahead) && lexer->lookahead != '_') {
++                // `in` followed by non-word: could be `in `, `in:`, `in(`, etc.
++                // Insert ASI if the next non-space char is `:` or `(` (property name),
++                // but not if it is a space followed by an expression (keyword operator).
++                if (lexer->lookahead == ':' || lexer->lookahead == '(') {
++                    return true;
++                }
+                 return false;
+             }
+ 

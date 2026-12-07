@@ -1,0 +1,16 @@
+Change: escape sequences in template literal types.
+Source: Mario Nebl, marionebl/tree-sitter-typescript commit 53071c9 (2026-03-27).
+Reason: v0.23.2 reads `type T = \`a \`b\` c\`` as an error.
+
+diff --git a/common/define-grammar.js b/common/define-grammar.js
+index c00acce..7f16aa1 100644
+--- a/common/define-grammar.js
++++ b/common/define-grammar.js
+@@ -866,6 +866,7 @@ module.exports = function defineGrammar(dialect) {
+         '`',
+         repeat(choice(
+           alias($._template_chars, $.string_fragment),
++          $.escape_sequence,
+           $.template_type,
+         )),
+         '`',

@@ -1,0 +1,52 @@
+Change: literal `&` in JSX text and quoted attributes (TSX).
+Source: Jonathan Ellis, BrokkAi/tree-sitter-typescript commit 6af1dee (2026-10-05, "#2").
+Reason: v0.23.2 reads `<a href="?a=1&b=2">` and `Q&A` text as errors.
+
+diff --git a/common/define-grammar.js b/common/define-grammar.js
+index 4119a79..c00acce 100644
+--- a/common/define-grammar.js
++++ b/common/define-grammar.js
+@@ -282,6 +282,43 @@ module.exports = function defineGrammar(dialect) {
+         '/>',
+       )),
+ 
++      // A bare `&` that does not start a character reference is literal JSX
++      // text. This mirrors brokk-tree-sitter-javascript's JSX rules: the
++      // tree-sitter-javascript dependency this grammar builds on is the npm
++      // release, which predates that fix.
++      _jsx_child: $ => choice(
++        $.jsx_text,
++        alias(token('&'), $.jsx_text),
++        $.html_character_reference,
++        $._jsx_element,
++        $.jsx_expression,
++      ),
++
++      _jsx_string: $ => choice(
++        seq(
++          '"',
++          repeat(choice(
++            alias($.unescaped_double_jsx_string_fragment, $.string_fragment),
++            alias(token.immediate('&'), $.string_fragment),
++            $.html_character_reference,
++          )),
++          '"',
++        ),
++        seq(
++          '\'',
++          repeat(choice(
++            alias($.unescaped_single_jsx_string_fragment, $.string_fragment),
++            alias(token.immediate('&'), $.string_fragment),
++            $.html_character_reference,
++          )),
++          '\'',
++        ),
++      ),
++
++      // A literal ampersand must not consume the attribute's closing quote.
++      unescaped_double_jsx_string_fragment: _ => token.immediate(prec(1, /([^"&]|&[^#A-Za-z"])+/)),
++      unescaped_single_jsx_string_fragment: _ => token.immediate(prec(1, /([^'&]|&[^#A-Za-z'])+/)),
++
+       export_specifier: (_, previous) => seq(
+         optional(choice('type', 'typeof')),
+         previous,
