@@ -1310,9 +1310,8 @@ func (st searchState) declarationLines(e entry.Entry) ([]string, bool) {
 const helpText = `giraffe: an index of this repo's declarations and files (Go,
 TypeScript, Scala).
 
-  giraffe find <word>...           entries whose name, doc or path
-                                   has <word>, closest first;
-                                   several: two or more first
+  giraffe find <word>...  entries whose name, doc or path has <word>,
+    closest first; several: two or more first
   giraffe --query 'attr:value ...' find <word>...  the same, narrowed
   giraffe --query 'attr:value ...' find  browse a place, in file order
   giraffe --page N find <word>...  the next page
@@ -1320,7 +1319,8 @@ TypeScript, Scala).
   giraffe prepare  build or refresh the index
   giraffe map  a map of this repository
   giraffe dump  all facts to a file; dump --help
-  giraffe install | update  put this skill where agents read it
+  giraffe install | update | uninstall  the skills; install --help
+  giraffe mcp  find as an MCP server, on stdio
   giraffe --help  this text
 
 Options go before find; every argument after find is a word.

@@ -184,6 +184,19 @@ func TestHelpText_StaysSmall(t *testing.T) {
 	}
 }
 
+// TestHelpText_NamesEveryCommand: the help names every command a person
+// uses, and not lsp, which install does not offer.
+func TestHelpText_NamesEveryCommand(t *testing.T) {
+	for _, c := range []string{"giraffe find", "giraffe prepare", "giraffe map", "giraffe dump", "giraffe install", "| update", "| uninstall", "giraffe mcp"} {
+		if !strings.Contains(helpText, c) {
+			t.Errorf("helpText does not name %q", c)
+		}
+	}
+	if strings.Contains(helpText, "lsp") {
+		t.Error("helpText names lsp")
+	}
+}
+
 // the directory a word of the call names — a segment
 // containing the word — gets its own block; the most populous such
 // directory when several; none when no word names one or the call

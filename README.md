@@ -15,16 +15,15 @@ Implemented:
 - `giraffe dump`, every declaration, call, use and implementation of the work tree or of a git revision, written to a tab-separated file.
 - Repositories made of several Go modules, and extra roots listed in `.giraffe/roots`.
 - `giraffe install`, `giraffe update` and `giraffe uninstall`, which put giraffe's skills and a session-start hook where coding agents read them, and for Claude Code two plugins and an MCP server, and take them out again.
-- `giraffe lsp`, a language server, and `giraffe mcp`, an MCP server, both answering from the index.
+- `giraffe mcp`, an MCP server whose one tool is `giraffe find`.
 - A local usage log (off with one setting).
 
 **Go, TypeScript and Scala are the languages with a declaration extractor.** Go is read with Go's own `go/parser`; TypeScript (`.ts`, `.mts`, `.cts`, `.d.ts` and `.tsx`) and Scala (`.scala` and `.sc`) are read with tree-sitter. Files in any other language are indexed as files only: a search can find them by path and by the text in them, but giraffe does not read their declarations.
 
 `giraffe --help` lists the commands:
 
-      giraffe find <word>...           entries whose name, doc or path
-                                       has <word>, closest first;
-                                       several: two or more first
+      giraffe find <word>...  entries whose name, doc or path has <word>,
+        closest first; several: two or more first
       giraffe --query 'attr:value ...' find <word>...  the same, narrowed
       giraffe --query 'attr:value ...' find  browse a place, in file order
       giraffe --page N find <word>...  the next page
@@ -32,10 +31,9 @@ Implemented:
       giraffe prepare  build or refresh the index
       giraffe map  a map of this repository
       giraffe dump  all facts to a file; dump --help
-      giraffe install | update  put this skill where agents read it
+      giraffe install | update | uninstall  the skills; install --help
+      giraffe mcp  find as an MCP server, on stdio
       giraffe --help  this text
-
-`giraffe uninstall`, `giraffe lsp` and `giraffe mcp` are not in that list; they are described below.
 
 ## Install
 
