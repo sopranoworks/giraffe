@@ -34,6 +34,9 @@ type Entry struct {
 	// An entry an earlier giraffe wrote without it is marked when update
 	// rewrites it.
 	Experimental bool `json:"experimental,omitempty"`
+	// Companion is the name of the companion skill at Path
+	// (list-declarations), "" for giraffe's own skill.
+	Companion string `json:"companion,omitempty"`
 }
 
 // IsHook reports whether e records a hook rather than a skill.
@@ -140,6 +143,19 @@ func (l *List) Set(path string, content []byte) {
 	l.Entries = append(l.Entries, Entry{Path: path, Hash: h})
 }
 
+// SetCompanion records that giraffe wrote the companion skill name, with
+// content, at path.
+func (l *List) SetCompanion(path, name string, content []byte) {
+	h := Hash(content)
+	for i := range l.Entries {
+		if l.Entries[i].Path == path {
+			l.Entries[i].Hash, l.Entries[i].Companion = h, name
+			return
+		}
+	}
+	l.Entries = append(l.Entries, Entry{Path: path, Hash: h, Companion: name})
+}
+
 // SetHook records that giraffe wrote the session-start hook running
 // command into the hook file at path.
 func (l *List) SetHook(path, command string) {
@@ -223,15 +239,36 @@ func StateOf(e Entry, embedded []byte) State {
 
 // NotCurrent is how many listed destinations are stale or changed by
 // hand — what the one line a person sees counts. Reading the list
-// drops the entries whose file is gone.
-func NotCurrent(cfgDir string, embedded []byte) int {
+// drops the entries whose file is gone. A companion is measured against
+// its own text; one this giraffe does not carry is not counted.
+func NotCurrent(cfgDir string, embedded []byte, companions ...Companion) int {
 	n := 0
 	for _, e := range Load(cfgDir).Entries {
-		if e.skill() && StateOf(e, embedded) != Current {
+		if !e.skill() {
+			continue
+		}
+		text := embedded
+		if e.Companion != "" {
+			if text = textOfCompanion(companions, e.Companion); text == nil {
+				continue
+			}
+		}
+		if StateOf(e, text) != Current {
 			n++
 		}
 	}
 	return n
+}
+
+// textOfCompanion is the text of the companion called name, nil when there
+// is none.
+func textOfCompanion(cs []Companion, name string) []byte {
+	for _, c := range cs {
+		if c.Name == name {
+			return c.Text
+		}
+	}
+	return nil
 }
 
 // writeFile writes b at path through a temporary file in the same

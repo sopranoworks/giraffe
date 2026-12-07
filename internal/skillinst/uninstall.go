@@ -56,7 +56,10 @@ func Uninstall(env *Env) int {
 // removeSkill removes a skill giraffe wrote, and its directory when that
 // is then empty; one changed by hand is the person's and is left.
 func (env *Env) removeSkill(e Entry) error {
-	if StateOf(e, env.Skill) == Hand {
+	if _, err := os.Stat(e.Path); os.IsNotExist(err) {
+		return nil // a companion its skill's removal took with it
+	}
+	if text := env.textFor(e); text == nil || StateOf(e, text) == Hand {
 		env.printf("kept %s (changed by hand)\n", e.Path)
 		return nil
 	}

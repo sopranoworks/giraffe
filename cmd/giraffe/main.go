@@ -469,7 +469,7 @@ func repoDir() string {
 // person types call it — a bare giraffe, --help and prepare — never
 // find, whose output an agent reads and pays for.
 func staleLine() {
-	n := skillinst.NotCurrent(gconfig.Dir(), skill.Text)
+	n := skillinst.NotCurrent(gconfig.Dir(), skill.Text, skillinst.Companion{Name: "list-declarations", Text: skill.ListDeclarations})
 	switch {
 	case n == 1:
 		fmt.Fprintln(stdout, "giraffe: 1 installed skill is stale or changed by hand; run: giraffe update")

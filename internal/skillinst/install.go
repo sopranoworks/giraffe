@@ -20,8 +20,9 @@ type Env struct {
 	Skill []byte
 	// Companions are skills written beside Skill wherever it goes into
 	// an agent's skills directory, each in its own directory under the
-	// same parent: rewritten when Skill is, removed when
-	// it is. They are not entries of their own in the install list.
+	// same parent, and each recorded in the install list as an entry of
+	// its own: update rewrites it, uninstall removes it. Where the dp
+	// plugin takes find-code's place they are written all the same.
 	Companions []Companion
 	// DPGo is the /dp:go skill, which the dp plugin
 	// carries; nil, and no such plugin is offered, when there is none.
@@ -67,8 +68,9 @@ func (env *Env) companionPaths(f string) []string {
 	return out
 }
 
-// writeCompanions writes the companions beside the skill at f.
-func (env *Env) writeCompanions(f string) error {
+// writeCompanions writes the companions beside the skill at f and
+// records each in list.
+func (env *Env) writeCompanions(f string, list *List) error {
 	for i, p := range env.companionPaths(f) {
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			return err
@@ -76,9 +78,39 @@ func (env *Env) writeCompanions(f string) error {
 		if err := writeFile(p, env.Companions[i].Text); err != nil {
 			return err
 		}
+		list.SetCompanion(p, env.Companions[i].Name, env.Companions[i].Text)
 		env.printf("wrote %s\n", p)
 	}
 	return nil
+}
+
+// writeCompanionsAlone writes and records the companions beside the
+// skill at f, which itself is not written: the dp plugin is in its place.
+func (env *Env) writeCompanionsAlone(f string) int {
+	if f == "" || len(env.companionPaths(f)) == 0 {
+		return 0
+	}
+	list := Load(env.CfgDir)
+	code := 0
+	if err := env.writeCompanions(f, list); err != nil {
+		env.fail("%v", err)
+		code = 1
+	}
+	if err := list.Save(); err != nil {
+		env.fail("the install list could not be written: %v", err)
+		code = 1
+	}
+	return code
+}
+
+// textFor is what giraffe writes at the skill entry e records: its own
+// skill, or the companion's text; nil for a companion this giraffe does
+// not carry.
+func (env *Env) textFor(e Entry) []byte {
+	if e.Companion != "" {
+		return textOfCompanion(env.Companions, e.Companion)
+	}
+	return env.Skill
 }
 
 // Options are install's: what was given, as given. Scope and Where are
@@ -351,6 +383,9 @@ func Install(env *Env, o Options) int {
 		if c := env.writeDPPluginAndRecord(claudeSkill); c != 0 {
 			code = c
 		}
+		if c := env.writeCompanionsAlone(claudeSkill); c != 0 {
+			code = c
+		}
 		env.experimental("the /dp:go plugin")
 	}
 	if len(files) > 0 {
@@ -401,7 +436,7 @@ func (env *Env) write(files []string, askExisting bool) int {
 			if err == nil {
 				list.Set(f, env.Skill)
 				env.printf("wrote %s\n", f)
-				if err := env.writeCompanions(f); err != nil {
+				if err := env.writeCompanions(f, list); err != nil {
 					env.fail("%v", err)
 					code = 1
 				}
@@ -643,7 +678,7 @@ func Update(env *Env) int {
 
 	var skills []Entry
 	for _, e := range list.Entries {
-		if e.skill() {
+		if e.skill() && env.textFor(e) != nil {
 			skills = append(skills, e)
 		}
 	}
@@ -653,7 +688,7 @@ func Update(env *Env) int {
 		if n, ok := renamed(e.Path); ok {
 			shown = e.Path + " -> " + n
 		}
-		if st := StateOf(e, env.Skill); st == Hand {
+		if st := StateOf(e, env.textFor(e)); st == Hand {
 			hand = append(hand, shown)
 		} else {
 			plain = append(plain, shown+" ("+st.String()+")")
@@ -661,7 +696,7 @@ func Update(env *Env) int {
 	}
 	if len(skills) > 0 || len(hookTodo) > 0 || dpPluginTodo || mcpTodo {
 		if len(skills) > 0 {
-			env.printf("giraffe will rewrite its skill at:\n")
+			env.printf("giraffe will rewrite its skills at:\n")
 			for _, p := range plain {
 				env.printf("  %s\n", p)
 			}
@@ -685,13 +720,21 @@ func Update(env *Env) int {
 		}
 		if env.ask("Update?") {
 			var files []string
+			var companions []Entry
 			for _, e := range skills {
-				files = append(files, e.Path)
+				if e.Companion != "" {
+					companions = append(companions, e)
+				} else {
+					files = append(files, e.Path)
+				}
 			}
 			if len(files) > 0 {
 				if c := env.moveRenamed(files); c != 0 {
 					code = c
 				}
+			}
+			if c := env.rewriteCompanions(companions); c != 0 {
+				code = c
 			}
 			if c := env.writeHooks(hookTodo); c != 0 {
 				code = c
@@ -719,6 +762,36 @@ func Update(env *Env) int {
 	}
 	if len(list.Entries) == 0 {
 		return Install(env, Options{})
+	}
+	return code
+}
+
+// rewriteCompanions writes each companion entry's text at its path, when
+// the file is not that text already (find-code's rewrite writes the
+// companions beside it), and records it.
+func (env *Env) rewriteCompanions(es []Entry) int {
+	if len(es) == 0 {
+		return 0
+	}
+	list := Load(env.CfgDir)
+	code := 0
+	for _, e := range es {
+		text := env.textFor(e)
+		if b, err := os.ReadFile(e.Path); err == nil && bytes.Equal(b, text) {
+			list.SetCompanion(e.Path, e.Companion, text)
+			continue
+		}
+		if err := writeFile(e.Path, text); err != nil {
+			env.fail("write %s failed", e.Path)
+			code = 1
+			continue
+		}
+		list.SetCompanion(e.Path, e.Companion, text)
+		env.printf("wrote %s\n", e.Path)
+	}
+	if err := list.Save(); err != nil {
+		env.fail("the install list could not be written: %v", err)
+		code = 1
 	}
 	return code
 }
