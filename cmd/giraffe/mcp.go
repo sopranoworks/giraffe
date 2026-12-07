@@ -45,9 +45,9 @@ var mcpTool = map[string]any{
 		"properties": map[string]any{
 			"words": map[string]any{
 				"type": "string",
-				"description": "The names, values or paths to find, separated by spaces, e.g. `ListFiles 50000 pkg/archive`. " +
+				"description": "The names, values or paths to find, separated by spaces, e.g. `QuotaLedger 73519 internal/billing`. " +
 					"Each word is searched on its own and the entries that hold several of them come first, so put every word you would try into one call. " +
-					"A word matches where a part of a name, doc comment or path begins (ListFiles finds DiskStorage.ListFiles); a number matches as a whole number. " +
+					"A word matches where a part of a name, doc comment or path begins (Ledger finds QuotaLedger and Client.QuotaLedger); a number matches as a whole number. " +
 					"For what implements an interface, pass the interface, then its method names. " +
 					"A sentence is also accepted and taken as its words: the punctuation at their edges and words like the, of and in are dropped, " +
 					"and names, numbers and paths are answered first; but its other words are searched too and fill the page, so names give the better answer.",
@@ -55,7 +55,7 @@ var mcpTool = map[string]any{
 			"query": map[string]any{
 				"type": "string",
 				"description": "optional, narrows the answer by the attributes result lines print, as space-separated attr:value pairs, " +
-					"e.g. `path:pkg/archive`, `kind:func`, `callers:Send` (declarations that call Send). " +
+					"e.g. `path:internal/billing`, `kind:func`, `callers:Flush` (declarations that call Flush). " +
 					"path:, callers: and calls: match a substring, the others exactly. With no words, lists that place in file order.",
 			},
 			"page": map[string]any{

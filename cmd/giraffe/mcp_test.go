@@ -14,7 +14,7 @@ func TestMCPArgs(t *testing.T) {
 		page         int
 		want         string
 	}{
-		{"ListFiles 50000", "", 0, "find|ListFiles 50000"},
+		{"QuotaLedger 73519", "", 0, "find|QuotaLedger 73519"},
 		{"x", "path:pkg kind:func", 2, "--query|path:pkg kind:func|--page|2|find|x"},
 		{"", "path:pkg", 1, "--query|path:pkg|find"},
 	} {

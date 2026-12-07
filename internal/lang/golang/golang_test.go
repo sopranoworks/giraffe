@@ -408,6 +408,51 @@ func (o *TailOptions) AddFlags(cmd *Cmd) {
 	}
 }
 
+// TestCallSites_BareNamesOfAPackage: a package's own
+// constant or variable referred to by its bare name is a use, in a
+// body and in a package-level initialiser; a name in a declaring, type
+// or key position is not, nor is a name the file's functions declare.
+func TestCallSites_BareNamesOfAPackage(t *testing.T) {
+	const src = `package walk
+
+const maxWalk = 100
+
+var limit = maxWalk * 2
+
+type Status string
+
+const StatusOpen Status = "open"
+
+type R struct{ S Status }
+
+func step(n int, xs []string) R {
+	for _, x := range xs {
+		_ = x
+	}
+	if n >= maxWalk {
+		return R{S: StatusOpen}
+	}
+	var local = limit
+	_ = local
+	return R{}
+}
+`
+	_, got, _, err := Extract(scanner.WithContent("pkg/walk/walk.go", []byte(src)), "w", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var uses []string
+	for _, c := range got {
+		if c.Use {
+			uses = append(uses, fmt.Sprintf("%s:%d in %s", c.Name, c.Line, c.In))
+		}
+	}
+	want := []string{"maxWalk:5 in ", "maxWalk:17 in step", "StatusOpen:18 in step", "limit:20 in step"}
+	if strings.Join(uses, "|") != strings.Join(want, "|") {
+		t.Errorf("uses = %q, want %q", uses, want)
+	}
+}
+
 // TestExtract_TestFileMarksEveryEntryAndCallSite: a
 // "_test.go" file is handled exactly like any other Go file — its own
 // entry, its declarations and its call sites all extracted — with

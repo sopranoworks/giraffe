@@ -342,3 +342,96 @@ func TestFindWords(t *testing.T) {
 		}
 	}
 }
+
+// TestFind_UsesImplementersAndFiles: the
+// three things a reader would otherwise grep for after a page — a constant's
+// uses in its own package, what implements an interface, whether a
+// file of that name is there at all — are on the page.
+func TestFind_UsesImplementersAndFiles(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"walk.go":   "package a\n\n// maxWalk bounds the walk.\nconst maxWalk = 50000\n\nfunc step(n int) bool {\n\treturn n >= maxWalk\n}\n",
+		"lister.go": "package a\n\n// Lister lists.\ntype Lister interface {\n\tList() []string\n\tCount() int\n}\n",
+		"impl.go":   "package a\n\ntype dirLister struct{}\n\nfunc (dirLister) List() []string { return nil }\nfunc (dirLister) Count() int    { return 0 }\n\ntype half struct{}\n\nfunc (half) List() []string { return nil }\n",
+	}
+	for p, c := range files {
+		if err := os.WriteFile(filepath.Join(dir, p), []byte(c), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wd, _ := os.Getwd()
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(wd)
+	out, err := os.CreateTemp(t.TempDir(), "out")
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := stdout
+	stdout = &recorder{w: out}
+	code := run(t.Context(), []string{"find", "maxWalk", "Lister", "closed.md", "walk.go"})
+	stdout = saved
+	b, _ := os.ReadFile(out.Name())
+	out.Close()
+	page := string(b)
+	for _, want := range []string{
+		"  uses:\n    walk.go:7 in step: return n >= maxWalk\n",
+		"  implemented by: dirLister impl.go:3\n",
+		"files: no path of the 3 files indexed ends in closed.md\n",
+		"files: walk.go\n",
+	} {
+		if code != 0 || !strings.Contains(page, want) {
+			t.Errorf("giraffe find (exit %d) does not print %q:\n%s", code, want, page)
+		}
+	}
+	if strings.Contains(page, "half impl.go") {
+		t.Errorf("a type with only some of the methods is listed as implementing:\n%s", page)
+	}
+}
+
+// TestFind_DocsTextAndNamedPaths: a word some name
+// holds is also looked for in the text of the files that declare
+// nothing, and a word shaped like a directory's name says which
+// directories and files carry that name, or that none does.
+func TestFind_DocsTextAndNamedPaths(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"status.go":          "package a\n\n// StatusAmbiguous is a status.\nconst StatusAmbiguous = \"ambiguous\"\n",
+		"guide/contract.md":  "# Contract\n\nThe status is one of: present | absent | ambiguous.\n",
+		"guide/overview.txt": "nothing here\n",
+	}
+	for p, c := range files {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, p)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, p), []byte(c), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wd, _ := os.Getwd()
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(wd)
+	out, err := os.CreateTemp(t.TempDir(), "out")
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := stdout
+	stdout = &recorder{w: out}
+	code := run(t.Context(), []string{"find", "ambiguous", "guide", "manifest"})
+	stdout = saved
+	b, _ := os.ReadFile(out.Name())
+	out.Close()
+	page := string(b)
+	for _, want := range []string{
+		"text outside the code: in 1 of the 2 files that declare nothing:\n    guide/contract.md:3: The status is one of: present | absent | ambiguous.\n",
+		"files: guide/ (2 files)\n",
+		"files: no directory or file in the 3 files' paths is named manifest\n",
+	} {
+		if code != 0 || !strings.Contains(page, want) {
+			t.Errorf("giraffe find (exit %d) does not print %q:\n%s", code, want, page)
+		}
+	}
+}

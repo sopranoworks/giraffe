@@ -149,6 +149,12 @@ type Entry struct {
 	// its file to see. Display only, attached at query time like
 	// Callers (query.WithMembers); nil when nothing names it.
 	Members []Entry
+	// Implementers are, for an interface, the types whose methods
+	// include every method the interface declares by name:
+	// what a reader would grep for next, after the interface.
+	// Matched by method names alone, like Callers; display only,
+	// attached at query time; nil for anything else.
+	Implementers []Entry
 	// Calls holds the declarations this entry's body calls
 	//: each name the body calls that the index declares, resolved
 	// to the declaration the call reaches (query.calleesOf), in the

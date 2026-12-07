@@ -871,8 +871,15 @@ func TestFormatWords_LayoutOnNowhere(t *testing.T) {
 func TestCallersLine_TestsCounted(t *testing.T) {
 	code := entry.Call{Path: "a/a.go", Line: 3, In: "F", Text: "X()"}
 	test := entry.Call{Path: "a/a_test.go", Line: 9, In: "TestF", Text: "X()", Test: true}
-	if got := callersLine([]entry.Call{code, test, test}, 0); !strings.Contains(got, "a/a.go:3 in F: X()\n    +2 in tests\n") || strings.Contains(got, "a_test.go") {
-		t.Fatalf("code and tests:\n%s", got)
+	codes := []entry.Call{code, code, code, code, code}
+	if got := callersLine(append(codes, test, test), 0); !strings.Contains(got, "a/a.go:3 in F: X()\n    +2 in tests\n") || strings.Contains(got, "a_test.go") {
+		t.Fatalf("code filling the block, and tests:\n%s", got)
+	}
+	// Test sites fill the lines the code's leave, the
+	// rest counted.
+	got := callersLine(append(codes[:3:3], test, test, test), 0)
+	if want := "a/a.go:3 in F: X()\n    a/a_test.go:9 in TestF: X()\n    a/a_test.go:9 in TestF: X()\n    +1 in tests\n"; !strings.Contains(got, want) {
+		t.Fatalf("code with room, and tests:\n%s", got)
 	}
 	if got := callersLine([]entry.Call{test}, 0); !strings.Contains(got, "a/a_test.go:9 in TestF") {
 		t.Fatalf("tests only:\n%s", got)

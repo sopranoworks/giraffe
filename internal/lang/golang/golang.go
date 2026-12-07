@@ -284,6 +284,39 @@ func callSites(filePath string, file *ast.File, fset *token.FileSet, test bool, 
 		}
 		return true
 	})
+	// A bare name referred to — a package's own constant or variable,
+	// read where its package uses it (`if n >= maxWalk`, `Status:
+	// StatusOpen`) — is a use too: the site a grep of
+	// the name finds and a selector never shows. No resolution is run,
+	// so a name declared anywhere inside this file's functions is left
+	// out, and so is a name in a declaring, type or key position.
+	local, skip := bareNameExclusions(file)
+	ast.Inspect(file, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.SelectorExpr:
+			// its Sel is a use above; an identifier qualifier is a package
+			// or a value whose member is the point
+			skip[x.Sel] = true
+			if id, ok := x.X.(*ast.Ident); ok {
+				skip[id] = true
+			}
+		case *ast.CallExpr:
+			if id, ok := ast.Unparen(x.Fun).(*ast.Ident); ok {
+				skip[id] = true // a call of the name, recorded above
+			}
+		case *ast.Ident:
+			if skip[x] || local[x.Name] || x.Name == "_" || doc.IsPredeclared(x.Name) {
+				return true
+			}
+			at := site{x.Name, fset.Position(x.Pos()).Line}
+			if seen[at] {
+				return true
+			}
+			seen[at] = true
+			calls = append(calls, entry.Call{Path: filePath, Name: x.Name, Line: at.line, Test: test, Text: lineText(lines, at.line), In: enclosing(at.line), Use: true})
+		}
+		return true
+	})
 	sort.Slice(calls, func(i, j int) bool {
 		if calls[i].Line != calls[j].Line {
 			return calls[i].Line < calls[j].Line
@@ -291,6 +324,126 @@ func callSites(filePath string, file *ast.File, fset *token.FileSet, test bool, 
 		return calls[i].Name < calls[j].Name
 	})
 	return calls
+}
+
+// bareNameExclusions is what callSites leaves out of a file's bare
+// names: local, every name the file's functions declare (receivers,
+// parameters, results, :=, var, const and type in a body, range
+// bindings, labels), and skip, every identifier in a declaring, type or
+// key position — a declaration's own name, an import, a field, a type
+// expression, a composite literal's keys, a label.
+func bareNameExclusions(file *ast.File) (local map[string]bool, skip map[*ast.Ident]bool) {
+	local, skip = map[string]bool{}, map[*ast.Ident]bool{}
+	all := func(n ast.Node) {
+		if n == nil {
+			return
+		}
+		ast.Inspect(n, func(m ast.Node) bool {
+			if id, ok := m.(*ast.Ident); ok {
+				skip[id] = true
+			}
+			return true
+		})
+	}
+	declare := func(ids ...*ast.Ident) {
+		for _, id := range ids {
+			if id != nil {
+				local[id.Name] = true
+				skip[id] = true
+			}
+		}
+	}
+	inFunc := func(n ast.Node) {
+		ast.Inspect(n, func(m ast.Node) bool {
+			switch s := m.(type) {
+			case *ast.FuncType:
+				for _, fl := range []*ast.FieldList{s.TypeParams, s.Params, s.Results} {
+					if fl != nil {
+						for _, f := range fl.List {
+							declare(f.Names...)
+						}
+					}
+				}
+			case *ast.AssignStmt:
+				if s.Tok == token.DEFINE {
+					for _, l := range s.Lhs {
+						if id, ok := l.(*ast.Ident); ok {
+							declare(id)
+						}
+					}
+				}
+			case *ast.ValueSpec:
+				declare(s.Names...)
+			case *ast.TypeSpec:
+				declare(s.Name)
+			case *ast.RangeStmt:
+				if s.Tok == token.DEFINE {
+					for _, e := range []ast.Expr{s.Key, s.Value} {
+						if id, ok := e.(*ast.Ident); ok {
+							declare(id)
+						}
+					}
+				}
+			case *ast.LabeledStmt:
+				declare(s.Label)
+			case *ast.BranchStmt:
+				if s.Label != nil {
+					skip[s.Label] = true
+				}
+			}
+			return true
+		})
+	}
+	ast.Inspect(file, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.File:
+			skip[x.Name] = true
+		case *ast.ImportSpec:
+			all(x)
+			return false
+		case *ast.FuncDecl:
+			skip[x.Name] = true
+			if x.Recv != nil {
+				for _, f := range x.Recv.List {
+					declare(f.Names...)
+				}
+			}
+			inFunc(x.Type)
+			if x.Body != nil {
+				inFunc(x.Body)
+			}
+		case *ast.FuncLit:
+			inFunc(x) // one in a package-level initialiser; in a body, seen twice to no effect
+		case *ast.ValueSpec:
+			for _, id := range x.Names {
+				skip[id] = true
+			}
+			all(x.Type)
+		case *ast.TypeSpec:
+			skip[x.Name] = true
+			if x.TypeParams != nil {
+				all(x.TypeParams)
+			}
+			all(x.Type)
+		case *ast.Field:
+			all(x)
+		case *ast.CompositeLit:
+			all(x.Type)
+			for _, e := range x.Elts {
+				if kv, ok := e.(*ast.KeyValueExpr); ok {
+					if id, ok := kv.Key.(*ast.Ident); ok {
+						skip[id] = true
+					}
+				}
+			}
+		case *ast.TypeAssertExpr:
+			all(x.Type)
+		case *ast.ArrayType, *ast.MapType, *ast.ChanType, *ast.FuncType, *ast.InterfaceType, *ast.StructType:
+			all(x)
+		}
+		return true
+	})
+	return local, skip
 }
 
 // lineText returns line's own text (1-based), trimmed of surrounding

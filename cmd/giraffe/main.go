@@ -8,6 +8,9 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"os/exec"
 	"path"
@@ -663,6 +666,18 @@ func runFind(words []string, opts options, st searchState) int {
 		if (len(a.Matches) == 0 || !nameLike(word)) && len(filter) == 0 {
 			a.Text, a.TextFiles, a.TextSearched = st.textSites(word)
 		}
+		if len(a.Matches) > 0 && nameLike(word) && !namesItself(a.Matches, word) && len(filter) == 0 {
+			a.Text, a.TextFiles, a.TextSearched = st.textSitesOutsideCode(word)
+			a.TextOutsideCode = true
+		}
+		if pathLike(word) && len(filter) == 0 {
+			a.Files, a.FilesSearched = st.filesEnding(word)
+			a.FilesDone = true
+		}
+		if dirLike(word) && len(filter) == 0 {
+			a.Files, a.FilesSearched = st.pathsNamed(word)
+			a.FilesDone, a.FilesNamed = true, true
+		}
 		if len(a.Matches) == 0 {
 			if len(filter) > 0 {
 				a.TryNext = append(a.TryNext, query.DiagnoseFilter(st.entries, filter)...)
@@ -682,6 +697,7 @@ func runFind(words []string, opts options, st searchState) int {
 		withCallers(a.Matches, page, st.entries)
 	}
 	withMembers(answers, page, st.entries)
+	st.withImplementers(answers, page)
 	summary.Sources = st.exactSources(words, answers)
 	if page == 1 {
 		summary.File = st.topFile(answers)
@@ -718,6 +734,120 @@ func withMembers(answers []output.WordAnswer, page int, src query.Entries) {
 		}
 	}
 	query.WithMembers(targets, src)
+}
+
+// withImplementers attaches to each Go interface the page can print the
+// types that declare every one of its methods: an
+// interface's methods are read from its own lines, and every method
+// in the index is grouped by its receiver's type and directory. A
+// type whose group holds all of them is listed, as its type's entry
+// when the index has one. One pass over the index, and only when an
+// interface is on the page.
+func (st searchState) withImplementers(answers []output.WordAnswer, page int) {
+	type iface struct {
+		e       *entry.Entry
+		methods []string
+	}
+	var ifaces []iface
+	for _, a := range answers {
+		for i := 0; i < len(a.Matches) && i < page*output.PageSize; i++ {
+			e := &a.Matches[i]
+			if e.Kind != "type" || e.Lang != "go" || !strings.Contains(e.LineText, "interface") {
+				continue
+			}
+			if ms := st.interfaceMethods(*e); len(ms) > 0 {
+				ifaces = append(ifaces, iface{e, ms})
+			}
+		}
+	}
+	if len(ifaces) == 0 {
+		return
+	}
+	type owner struct{ dir, name string }
+	methods := map[owner]map[string]bool{}
+	types := map[owner]entry.Entry{}
+	firstPath := map[owner]string{}
+	for e := range st.entries.All() {
+		switch {
+		case e.Kind == "method" && len(e.Position) > 1 && e.Position[1].Name == "receiver":
+			o := owner{path.Dir(e.Path), e.Position[1].Value}
+			if methods[o] == nil {
+				methods[o] = map[string]bool{}
+				firstPath[o] = e.Path
+			}
+			methods[o][e.Name] = true
+		case e.Kind == "type" && len(e.Position) < 2:
+			types[owner{path.Dir(e.Path), e.Name}] = e
+		}
+	}
+	for _, f := range ifaces {
+		var found []entry.Entry
+		for o, ms := range methods {
+			all := true
+			for _, m := range f.methods {
+				if !ms[m] {
+					all = false
+					break
+				}
+			}
+			if !all {
+				continue
+			}
+			if t, ok := types[o]; ok {
+				found = append(found, t)
+			} else {
+				found = append(found, entry.Entry{Name: o.name, Path: firstPath[o]})
+			}
+		}
+		sort.Slice(found, func(i, j int) bool {
+			if found[i].Test != found[j].Test {
+				return !found[i].Test
+			}
+			if found[i].Path != found[j].Path {
+				return found[i].Path < found[j].Path
+			}
+			return found[i].Name < found[j].Name
+		})
+		f.e.Implementers = found
+	}
+}
+
+// interfaceMethods is the names of the methods a Go interface declares
+// itself, read from its own lines; nil when they do not parse as one.
+// An embedded interface's methods are not followed.
+func (st searchState) interfaceMethods(e entry.Entry) []string {
+	for _, r := range st.roots {
+		content, err := os.ReadFile(filepath.Join(r.dir, filepath.FromSlash(e.Path)))
+		if err != nil {
+			continue
+		}
+		lines := strings.Split(string(content), "\n")
+		if e.Line < 1 || e.EndLine > len(lines) || e.EndLine < e.Line {
+			return nil
+		}
+		src := "package p\n" + strings.Join(lines[e.Line-1:e.EndLine], "\n")
+		f, err := parser.ParseFile(token.NewFileSet(), "", src, parser.SkipObjectResolution)
+		if err != nil {
+			return nil
+		}
+		var names []string
+		ast.Inspect(f, func(n ast.Node) bool {
+			ts, ok := n.(*ast.TypeSpec)
+			if !ok || ts.Name.Name != e.Name {
+				return true
+			}
+			if it, ok := ts.Type.(*ast.InterfaceType); ok {
+				for _, m := range it.Methods.List {
+					for _, id := range m.Names {
+						names = append(names, id.Name)
+					}
+				}
+			}
+			return false
+		})
+		return names
+	}
+	return nil
 }
 
 // topOutline is the declarations of the file the several-word block's
@@ -987,6 +1117,107 @@ func nameLike(word string) bool {
 	return true
 }
 
+// pathLike reports whether word is shaped like a file name or a path —
+// a dot or a slash among letters, closed.md, cmd/worker — the words a
+// caller asks with when what it wants to know is whether that file is
+// there.
+func pathLike(word string) bool {
+	return !nameLike(word) && strings.ContainsAny(word, "./") && strings.IndexFunc(word, unicode.IsLetter) >= 0
+}
+
+// namesItself reports whether word, as typed, is the whole name of one
+// of matches — which names hold only as a part
+// or in another case. A word that is a
+// name is answered by its declarations; one that names only hold may
+// be what a document says.
+func namesItself(matches []entry.Entry, word string) bool {
+	for _, e := range matches {
+		if e.Name == word {
+			return true
+		}
+	}
+	return false
+}
+
+// dirLike reports whether word is shaped like a directory's or a
+// file's own name — lower-case letters, digits, hyphens and
+// underscores, a letter among them: manifest, maintenance, docs — the
+// words a caller greps a file listing for when what it wants to know
+// is whether a directory or file of that name is there.
+func dirLike(word string) bool {
+	letter := false
+	for _, r := range word {
+		switch {
+		case unicode.IsLower(r):
+			letter = true
+		case unicode.IsDigit(r) || r == '-' || r == '_':
+		default:
+			return false
+		}
+	}
+	return letter
+}
+
+// pathsNamed is, for a directory-shaped word, the indexed directories
+// whose own name it is, each as dir/ with how many indexed files are
+// under it, and the indexed files whose name before its first dot is
+// it, case folded, in index order; and how many file paths were looked
+// at.
+func (st searchState) pathsNamed(word string) (paths []string, searched int) {
+	dirFiles := map[string]int{}
+	var dirs []string
+	for _, r := range st.roots {
+		for e := range r.src.All() {
+			if e.Kind != entry.KindFile {
+				continue
+			}
+			searched++
+			parts := strings.Split(e.Path, "/")
+			for i, part := range parts[:len(parts)-1] {
+				if strings.EqualFold(part, word) {
+					d := strings.Join(parts[:i+1], "/") + "/"
+					if dirFiles[d] == 0 {
+						dirs = append(dirs, d)
+					}
+					dirFiles[d]++
+				}
+			}
+			base := parts[len(parts)-1]
+			if i := strings.IndexByte(base, '.'); i > 0 {
+				base = base[:i]
+			}
+			if strings.EqualFold(base, word) {
+				paths = append(paths, e.Path)
+			}
+		}
+	}
+	named := make([]string, 0, len(dirs)+len(paths))
+	for _, d := range dirs {
+		named = append(named, fmt.Sprintf("%s (%d files)", d, dirFiles[d]))
+	}
+	return append(named, paths...), searched
+}
+
+// filesEnding is the indexed files whose path is word or ends with it
+// after a slash — a directory's files when word ends in one — in index
+// order, and how many file paths were looked at.
+func (st searchState) filesEnding(word string) (files []string, searched int) {
+	for _, r := range st.roots {
+		for e := range r.src.All() {
+			if e.Kind != entry.KindFile {
+				continue
+			}
+			searched++
+			p := e.Path
+			if p == word || strings.HasSuffix(p, "/"+word) ||
+				strings.HasSuffix(word, "/") && (strings.HasPrefix(p, word) || strings.Contains(p, "/"+word)) {
+				files = append(files, p)
+			}
+		}
+	}
+	return files, searched
+}
+
 // maxTextSites bounds how many sites a word's text: lines name, one
 // per file.
 const maxTextSites = 8
@@ -1003,11 +1234,31 @@ const maxTextSites = 8
 // the first maxTextSites files that hold it, how many files hold it,
 // and how many were read.
 func (st searchState) textSites(word string) (sites []string, files, searched int) {
+	return st.textSitesIn(word, nil)
+}
+
+// textSitesOutsideCode is textSites over the files the index holds no
+// declaration of — documents, data, configuration: a word names hold
+// only as a part is answered by those names, and the contract or guide
+// that states it is in no name or doc comment.
+func (st searchState) textSitesOutsideCode(word string) (sites []string, files, searched int) {
+	declares := map[string]bool{}
+	for e := range st.entries.All() {
+		if e.Kind != entry.KindFile {
+			declares[e.Path] = true
+		}
+	}
+	return st.textSitesIn(word, func(p string) bool { return !declares[p] })
+}
+
+// textSitesIn is textSites over the indexed files keep accepts, every
+// one when keep is nil.
+func (st searchState) textSitesIn(word string, keep func(path string) bool) (sites []string, files, searched int) {
 	needle := strings.ToLower(word)
 	var testSites []string
 	for _, r := range st.roots {
 		for e := range r.src.All() {
-			if e.Kind != entry.KindFile {
+			if e.Kind != entry.KindFile || keep != nil && !keep(e.Path) {
 				continue
 			}
 			content, err := os.ReadFile(filepath.Join(r.dir, filepath.FromSlash(e.Path)))

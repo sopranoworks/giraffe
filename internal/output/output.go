@@ -534,6 +534,22 @@ type WordAnswer struct {
 	UsedFromDone bool
 	TextFiles    int
 	TextSearched int
+	// Files is, for a word shaped like a file name or a path, the
+	// indexed files whose path ends with it: whether
+	// such a file is in the repository at all, which a search of names
+	// and doc comments does not say. FilesDone marks it looked for, over
+	// FilesSearched paths.
+	Files         []string
+	FilesDone     bool
+	FilesSearched int
+	// FilesNamed marks Files as, for a word shaped like a directory's
+	// or a file's own name, the directories and files of that name
+	// not the paths ending with it.
+	FilesNamed bool
+	// TextOutsideCode marks Text as, for a word some name holds, its
+	// sites in the files that declare nothing — documents, data
+	// — and TextSearched as how many of those were read.
+	TextOutsideCode bool
 }
 
 // FormatWords renders one find call's answer for every word it was
@@ -657,6 +673,10 @@ func FormatWords(s Summary, answers []WordAnswer, page int) string {
 		case a.Word != "" && len(fresh) == 0:
 			b.WriteString(resultsHeader)
 			b.WriteString("every match is shown above\n")
+		}
+
+		if a.FilesDone {
+			b.WriteString(filesLine(a))
 		}
 
 		if len(remainder) > 0 {
@@ -787,10 +807,47 @@ func anyNowhere(answers []WordAnswer) bool {
 	return false
 }
 
+// filesLine renders a path-shaped word's files: the indexed files whose
+// path ends with it, or that none does.
+func filesLine(a WordAnswer) string {
+	if len(a.Files) == 0 && a.FilesNamed {
+		return fmt.Sprintf("files: no directory or file in the %d files' paths is named %s\n", a.FilesSearched, a.Word)
+	}
+	if len(a.Files) == 0 {
+		return fmt.Sprintf("files: no path of the %d files indexed ends in %s\n", a.FilesSearched, a.Word)
+	}
+	shown := a.Files
+	if len(shown) > maxFiles {
+		shown = shown[:maxFiles]
+	}
+	more := ""
+	if n := len(a.Files) - len(shown); n > 0 {
+		more = fmt.Sprintf(" | +%d more", n)
+	}
+	return fmt.Sprintf("files: %s%s\n", strings.Join(shown, " | "), more)
+}
+
+// maxFiles bounds the paths a files: line names.
+const maxFiles = 8
+
 // textLines renders where a none: word occurs in the files' text: that
 // it occurs in none of them, or the files it is in and its first
 // sites.
 func textLines(a WordAnswer) string {
+	if a.TextOutsideCode {
+		if a.TextFiles == 0 {
+			return fmt.Sprintf("text outside the code: in none of the %d files that declare nothing\n", a.TextSearched)
+		}
+		var b strings.Builder
+		fmt.Fprintf(&b, "text outside the code: in %d of the %d files that declare nothing:\n", a.TextFiles, a.TextSearched)
+		for _, t := range a.Text {
+			fmt.Fprintf(&b, "    %s\n", t)
+		}
+		if more := a.TextFiles - len(a.Text); more > 0 {
+			fmt.Fprintf(&b, "    +%d more files\n", more)
+		}
+		return b.String()
+	}
 	if a.TextFiles == 0 && len(a.Matches) == 0 {
 		return fmt.Sprintf("text: nor is it in the text of any of the %d files indexed\n", a.TextSearched)
 	}
@@ -997,6 +1054,7 @@ func resultLine(e entry.Entry, words []string, showProject, showLang bool, extVa
 	if m := membersLine(e.Members, e.Kind == entry.KindFile); m != "" {
 		line.WriteString(m)
 	}
+	line.WriteString(implementersLine(e.Implementers))
 	if c := callersLine(e.Callers, e.CallersElsewhere); c != "" {
 		line.WriteString(c)
 	}
@@ -1053,6 +1111,31 @@ func membersLine(members []entry.Entry, file bool) string {
 	}
 	line := "  " + label + ": " + strings.Join(parts, " | ")
 	if more := len(members) - len(shown); more > 0 {
+		line += fmt.Sprintf(" | +%d more", more)
+	}
+	return line + "\n"
+}
+
+// maxImplementers bounds how many types an implemented by: line names.
+const maxImplementers = 8
+
+// implementersLine renders an interface's implementers
+// on one line, each as its name and the place it is declared, the rest
+// a count; "" when there are none.
+func implementersLine(types []entry.Entry) string {
+	if len(types) == 0 {
+		return ""
+	}
+	shown := types
+	if len(shown) > maxImplementers {
+		shown = shown[:maxImplementers]
+	}
+	parts := make([]string, len(shown))
+	for i, t := range shown {
+		parts[i] = fmt.Sprintf("%s %s:%s", t.Name, t.Path, t.LineRange())
+	}
+	line := "  implemented by: " + strings.Join(parts, " | ")
+	if more := len(types) - len(shown); more > 0 {
 		line += fmt.Sprintf(" | +%d more", more)
 	}
 	return line + "\n"
@@ -1120,9 +1203,11 @@ func callersLine(calls []entry.Call, elsewhere int) string {
 
 // sitesBlock renders the sites of calls whose Use is use under header,
 // one a line, at most maxCallers of them then a count of the rest; ""
-// when there are none. A site in a test file is counted, not listed,
-// when the code has sites too: the code's sites are
-// where the name is used, and a test's line repeats one of them.
+// when there are none. The code's sites come first:
+// they are where the name is used, and a test's line often repeats one
+// of them. Test sites fill the lines the code's leave:
+// a fake or a test of the name is what a later grep would go to find,
+// and would otherwise only be counted.
 func sitesBlock(header string, calls []entry.Call, use bool) string {
 	var code, tests []entry.Call
 	for _, c := range calls {
@@ -1136,8 +1221,9 @@ func sitesBlock(header string, calls []entry.Call, use bool) string {
 		}
 	}
 	shown, counted := code, len(tests)
-	if len(code) == 0 {
-		shown, counted = tests, 0
+	if room := maxCallers - len(code); room > 0 {
+		n := min(room, len(tests))
+		shown, counted = append(code[:len(code):len(code)], tests[:n]...), len(tests)-n
 	}
 	if len(shown) == 0 {
 		return ""

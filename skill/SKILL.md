@@ -1,21 +1,24 @@
 ---
 name: find-code
-description: Finds code in this repository and answers in the same step — where something is defined, what calls a function or uses a value, what implements an interface, which file handles something, whether a feature or name exists at all. Pass it the names, values or paths to find (`ListFiles 50000 pkg/archive`), not a sentence. Use it every time you are about to look for code, before grep, find, ls or an Explore agent, and again for each next thing you look for.
-when_to_use: Asked as "where is X defined", "find X", "what calls X", "who uses X" — pass X; "what implements X" — pass X, then its method names; "is there an X", "which file handles X", "how does X work, show me the code" — pass the names X would have, or its directory; and as the first step of a change or a fix ("change how X is limited", "fix X", "add X to Y") when X has to be found before it can be changed — pass X's names, values and paths (`maxShelfWalk 50000 pkg/archive`), not the sentence.
+description: Finds code in this repository and answers in the same step — where something is defined, what calls a function or uses a value, what implements an interface, which file handles something, whether a feature or name exists at all. Pass it the names, values or paths to find (`QuotaLedger 73519 internal/billing`), not a sentence. Use it every time you are about to look for code, before grep, find, ls or an Explore agent, and again for each next thing you look for.
+when_to_use: Asked as "where is X defined", "find X", "what calls X", "who uses X" — pass X; "what implements X" — pass X, then its method names; "is there an X", "which file handles X", "how does X work, show me the code" — pass the names X would have, or its directory; and as the first step of a change or a fix ("change how X is limited", "fix X", "add X to Y") when X has to be found before it can be changed — pass X's names, values and paths (`ParseHeader 73519 cmd/worker`), not the sentence.
 argument-hint: <name> <value> <path>
 allowed-tools: Bash(giraffe *)
 ---
 
 # find-code
 
-Every time you need to find code in this repository — where a name is
-defined, what calls it, what implements it, whether something exists —
-ask this skill with the names, values or paths to find
-(`/find-code ListFiles 50000 pkg/archive`), or run
-`giraffe find <words>` in Bash. Do it for every such lookup in the task,
-not only the first: the next name a result leads you to is another
-`giraffe find`. Keep grep for text in a file you already know, for logs
-and for test output.
+This skill answers one lookup; its answer is at the end of this text.
+For every lookup after it — where a name is defined, what calls it or
+uses it, what implements it, whether a name or a file exists anywhere
+in the repository — run `giraffe find <words>` in Bash, in place of
+`grep -r`, `find -name` or `git ls-files | grep`. It goes into the
+same Bash call as the commands around it:
+
+    sed -n 40,90p internal/billing/ledger.go; giraffe find QuotaLedger ParseHeader
+
+Calling this skill again works too, but repeats this text. Keep grep
+for text in a file you already have open, for logs and for test output.
 
 Pass names, values and paths, not a sentence. A sentence is taken as
 its words: the punctuation at their edges and words like "the", "of" and
