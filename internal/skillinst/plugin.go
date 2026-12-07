@@ -77,11 +77,18 @@ func pluginVersion(command string, langs map[string]string) string {
 	return hex.EncodeToString(h[:6])
 }
 
-// pluginDirs are where the plugin's two copies go under home.
+// pluginDirs are where the language server plugin's two copies go under
+// home.
 func pluginDirs(home, command string, langs map[string]string) (market, cache string) {
+	return marketDirs(home, PluginName, pluginVersion(command, langs))
+}
+
+// marketDirs are giraffe's marketplace under home and where the plugin
+// name at version is installed from it.
+func marketDirs(home, name, version string) (market, cache string) {
 	root := filepath.Join(home, ".claude", "plugins")
 	return filepath.Join(root, "marketplaces", Marketplace),
-		filepath.Join(root, "cache", Marketplace, PluginName, pluginVersion(command, langs))
+		filepath.Join(root, "cache", Marketplace, name, version)
 }
 
 func pluginJSONFiles(home string) (known, installed, settings string) {
@@ -119,13 +126,20 @@ func readObject(file string) (*object, error) {
 }
 
 func pluginState(home, command string, langs map[string]string) PluginState {
+	return marketPluginState(home, PluginName, pluginVersion(command, langs), pluginContent(command, langs))
+}
+
+// marketPluginState is how the plugin name from giraffe's marketplace
+// stands against content at version.
+func marketPluginState(home, name, version string, content map[string][]byte) PluginState {
+	key := name + "@" + Marketplace
 	_, installed, settings := pluginJSONFiles(home)
 	s, err := readObject(settings)
 	if err != nil {
 		return PluginAbsent
 	}
 	enabled, err := parseObject(s.vals["enabledPlugins"])
-	if err != nil || string(enabled.vals[PluginKey]) != "true" {
+	if err != nil || string(enabled.vals[key]) != "true" {
 		return PluginAbsent
 	}
 	i, err := readObject(installed)
@@ -139,14 +153,14 @@ func pluginState(home, command string, langs map[string]string) PluginState {
 	var recs []struct {
 		InstallPath string `json:"installPath"`
 	}
-	if json.Unmarshal(plugins.vals[PluginKey], &recs) != nil || len(recs) == 0 {
+	if json.Unmarshal(plugins.vals[key], &recs) != nil || len(recs) == 0 {
 		return PluginAbsent
 	}
-	_, cache := pluginDirs(home, command, langs)
+	_, cache := marketDirs(home, name, version)
 	if recs[0].InstallPath != cache {
 		return PluginOther
 	}
-	for p, want := range pluginContent(command, langs) {
+	for p, want := range content {
 		if have, err := os.ReadFile(filepath.Join(cache, p)); err != nil || !bytes.Equal(have, want) {
 			return PluginOther
 		}
@@ -154,11 +168,21 @@ func pluginState(home, command string, langs map[string]string) PluginState {
 	return PluginCurrent
 }
 
-// writePlugin writes the plugin, installs it and enables it.
+// writePlugin writes the language server plugin, installs it and enables
+// it.
 func writePlugin(home, command string, langs map[string]string) error {
-	market, cache := pluginDirs(home, command, langs)
-	content := pluginContent(command, langs)
-	for _, dir := range []string{filepath.Join(market, PluginName), cache} {
+	return installMarketPlugin(home, PluginName, pluginVersion(command, langs),
+		"giraffe's index behind Claude Code's LSP tool", pluginContent(command, langs))
+}
+
+// installMarketPlugin writes the plugin name's content at version into
+// giraffe's marketplace, lists it there beside the marketplace's other
+// plugins, and installs and enables it the way Claude Code records an
+// install of its own.
+func installMarketPlugin(home, name, version, description string, content map[string][]byte) error {
+	key := name + "@" + Marketplace
+	market, cache := marketDirs(home, name, version)
+	for _, dir := range []string{filepath.Join(market, name), cache} {
 		for p, b := range content {
 			f := filepath.Join(dir, p)
 			if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
@@ -170,14 +194,28 @@ func writePlugin(home, command string, langs map[string]string) error {
 		}
 	}
 	entry := &object{vals: map[string]json.RawMessage{}}
-	entry.set("name", jsonString(PluginName))
-	entry.set("source", jsonString("./"+PluginName))
-	entry.set("description", jsonString("giraffe's index behind Claude Code's LSP tool"))
-	mkt := &object{vals: map[string]json.RawMessage{}}
+	entry.set("name", jsonString(name))
+	entry.set("source", jsonString("./"+name))
+	entry.set("description", jsonString(description))
+	mf := filepath.Join(market, ".claude-plugin", "marketplace.json")
+	mkt, err := readObject(mf)
+	if err != nil {
+		return err
+	}
 	mkt.set("name", jsonString(Marketplace))
 	mkt.set("owner", json.RawMessage(`{"name":"giraffe"}`))
-	mkt.set("plugins", joinRaw([]json.RawMessage{entry.marshal()}))
-	mf := filepath.Join(market, ".claude-plugin", "marketplace.json")
+	var listed []json.RawMessage
+	_ = json.Unmarshal(mkt.vals["plugins"], &listed)
+	var plugins []json.RawMessage
+	for _, p := range listed {
+		var n struct {
+			Name string `json:"name"`
+		}
+		if json.Unmarshal(p, &n) == nil && n.Name != name {
+			plugins = append(plugins, p)
+		}
+	}
+	mkt.set("plugins", joinRaw(append(plugins, entry.marshal())))
 	if err := os.MkdirAll(filepath.Dir(mf), 0o755); err != nil {
 		return err
 	}
@@ -207,18 +245,18 @@ func writePlugin(home, command string, langs map[string]string) error {
 	if _, ok := i.vals["version"]; !ok {
 		i.set("version", json.RawMessage("2"))
 	}
-	plugins, err := parseObject(i.vals["plugins"])
+	ps, err := parseObject(i.vals["plugins"])
 	if err != nil {
 		return fmt.Errorf("%s: \"plugins\" is not an object; nothing written", installed)
 	}
 	rec := &object{vals: map[string]json.RawMessage{}}
 	rec.set("scope", jsonString("user"))
 	rec.set("installPath", jsonString(cache))
-	rec.set("version", jsonString(pluginVersion(command, langs)))
+	rec.set("version", jsonString(version))
 	rec.set("installedAt", now)
 	rec.set("lastUpdated", now)
-	plugins.set(PluginKey, joinRaw([]json.RawMessage{rec.marshal()}))
-	i.set("plugins", plugins.marshal())
+	ps.set(key, joinRaw([]json.RawMessage{rec.marshal()}))
+	i.set("plugins", ps.marshal())
 
 	s, err := readObject(settings)
 	if err != nil {
@@ -228,7 +266,7 @@ func writePlugin(home, command string, langs map[string]string) error {
 	if err != nil {
 		return fmt.Errorf("%s: \"enabledPlugins\" is not an object; nothing written", settings)
 	}
-	enabled.set(PluginKey, json.RawMessage("true"))
+	enabled.set(key, json.RawMessage("true"))
 	s.set("enabledPlugins", enabled.marshal())
 
 	for f, o := range map[string]*object{known: k, installed: i, settings: s} {
@@ -282,7 +320,7 @@ func (env *Env) writePluginAndRecord() int {
 	}
 	_, cache := pluginDirs(env.Home, env.LSPCommand, env.LSPLanguages)
 	list := Load(env.CfgDir)
-	list.SetPlugin(filepath.Join(cache, ".lsp.json"), env.LSPCommand)
+	list.SetPlugin(filepath.Join(cache, ".lsp.json"), PluginKey, env.LSPCommand)
 	env.printf("wrote and enabled the language server plugin %s\n", PluginKey)
 	if err := list.Save(); err != nil {
 		env.fail("the install list could not be written: %v", err)

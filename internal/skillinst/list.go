@@ -21,8 +21,10 @@ type Entry struct {
 	Hash    string `json:"hash,omitempty"`
 	Hook    string `json:"hook,omitempty"`
 	Command string `json:"command,omitempty"`
-	// Plugin is the key of the language server plugin
-	// whose installed .lsp.json is Path, running Command.
+	// Plugin is the key of a plugin giraffe installed: the language
+	// server plugin, whose installed .lsp.json is Path,
+	// running Command, or the dp plugin, whose
+	// installed plugin.json is Path.
 	Plugin string `json:"plugin,omitempty"`
 	// MCP is the key of the MCP server set in the file
 	// at Path, running Command.
@@ -32,7 +34,7 @@ type Entry struct {
 // IsHook reports whether e records a hook rather than a skill.
 func (e Entry) IsHook() bool { return e.Hook != "" }
 
-// IsPlugin reports whether e records the language server plugin.
+// IsPlugin reports whether e records a plugin.
 func (e Entry) IsPlugin() bool { return e.Plugin != "" }
 
 // IsMCP reports whether e records the MCP server.
@@ -145,17 +147,17 @@ func (l *List) SetHook(path, command string) {
 	l.Entries = append(l.Entries, Entry{Path: path, Hook: HookEvent, Command: command})
 }
 
-// SetPlugin records that giraffe wrote the language server plugin, its
-// installed .lsp.json at path, running command. An install has one: an
-// earlier version's entry is replaced.
-func (l *List) SetPlugin(path, command string) {
+// SetPlugin records that giraffe wrote the plugin key, its installed
+// file at path, running command ("" for none). An install has one of
+// each: an earlier version's entry is replaced.
+func (l *List) SetPlugin(path, key, command string) {
 	out := l.Entries[:0]
 	for _, e := range l.Entries {
-		if !e.IsPlugin() {
+		if e.Plugin != key {
 			out = append(out, e)
 		}
 	}
-	l.Entries = append(out, Entry{Path: path, Plugin: PluginKey, Command: command})
+	l.Entries = append(out, Entry{Path: path, Plugin: key, Command: command})
 }
 
 // SetMCP records that giraffe set the MCP server in the file at path,

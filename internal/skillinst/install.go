@@ -17,6 +17,9 @@ const File = "SKILL.md"
 // the global configuration lives, who the person is, and the terminal.
 type Env struct {
 	Skill []byte
+	// DPGo is the /dp:go skill, which the dp plugin
+	// carries; nil, and no such plugin is offered, when there is none.
+	DPGo []byte
 	// Command is the session-start hook's command for this giraffe
 	// (HookCommand); "" when it cannot be named, and no hook is written.
 	Command string
@@ -188,11 +191,25 @@ func Install(env *Env, o Options) int {
 	}
 	plugin := env.pluginOffered(o, agents)
 	mcp := env.mcpOffered(o, agents)
+	// For Claude Code at the person's own scope the dp plugin takes the
+	// skill's place: find-code is not written into Claude Code's skills
+	// directory beside it.
+	dpPlugin := env.dpPluginOffered(o, agents)
+	claudeSkill := ""
+	if dpPlugin {
+		claudeSkill = env.claudeSkill(agents)
+	}
 	if !o.HasAgent && !o.HasPath {
-		env.printf("giraffe will write its skill to:\n")
-		for _, f := range files {
-			env.printf("  %s\n", f)
+		if dpPlugin {
+			files = without(files, claudeSkill)
 		}
+		if len(files) > 0 {
+			env.printf("giraffe will write its skill to:\n")
+			for _, f := range files {
+				env.printf("  %s\n", f)
+			}
+		}
+		dpPlugin = dpPlugin && env.showDPPlugin()
 		todo, bad := env.showHooks(hooks)
 		plugin = plugin && env.showPlugin()
 		mcp = mcp && env.showMCP()
@@ -200,8 +217,16 @@ func Install(env *Env, o Options) int {
 			env.printf("nothing written\n")
 			return 0
 		}
-		code := env.write(files, true)
-		env.noteOld(files)
+		code := 0
+		if len(files) > 0 {
+			code = env.write(files, true)
+			env.noteOld(files)
+		}
+		if dpPlugin {
+			if c := env.writeDPPluginAndRecord(claudeSkill); c != 0 {
+				code = c
+			}
+		}
 		if c := env.writeHooks(todo); c != 0 || bad {
 			code = 1
 		}
@@ -217,8 +242,28 @@ func Install(env *Env, o Options) int {
 		}
 		return code
 	}
-	code := env.write(files, true)
-	env.noteOld(files)
+	// The dp plugin goes into the person's Claude Code settings, so it is
+	// asked about first, on its own; taken, the find-code skill is not
+	// written for Claude Code too.
+	code := 0
+	if dpPlugin && env.showDPPlugin() {
+		if env.ask("Add the /dp:go plugin?") {
+			if c := env.writeDPPluginAndRecord(claudeSkill); c != 0 {
+				code = c
+			}
+			files = without(files, claudeSkill)
+		} else {
+			env.printf("dp plugin not written\n")
+		}
+	} else if dpPlugin {
+		files = without(files, claudeSkill)
+	}
+	if len(files) > 0 {
+		if c := env.write(files, true); c != 0 {
+			code = c
+		}
+		env.noteOld(files)
+	}
 	// With --agent the skill is written without a question unless one is
 	// already there; the hook goes into the person's own settings, so
 	// what it adds is shown and asked about every time.
@@ -468,7 +513,7 @@ func Update(env *Env) int {
 	// purpose, and its entry goes.
 	pluginTodo := false
 	for _, e := range list.Entries {
-		if !e.IsPlugin() || env.LSPCommand == "" {
+		if e.Plugin != PluginKey || env.LSPCommand == "" {
 			continue
 		}
 		switch pluginState(env.Home, env.LSPCommand, env.LSPLanguages) {
@@ -477,6 +522,22 @@ func Update(env *Env) int {
 			_ = list.Save()
 		case PluginOther:
 			pluginTodo = true
+		}
+	}
+
+	// The dp plugin likewise: rewritten when the skill this giraffe
+	// carries differs.
+	dpPluginTodo := false
+	for _, e := range list.Entries {
+		if e.Plugin != DPPluginKey || len(env.DPGo) == 0 {
+			continue
+		}
+		switch env.dpPluginState() {
+		case PluginAbsent:
+			list.Drop(e.Path)
+			_ = list.Save()
+		case PluginOther:
+			dpPluginTodo = true
 		}
 	}
 
@@ -514,7 +575,7 @@ func Update(env *Env) int {
 			plain = append(plain, shown+" ("+st.String()+")")
 		}
 	}
-	if len(skills) > 0 || len(hookTodo) > 0 || pluginTodo || mcpTodo {
+	if len(skills) > 0 || len(hookTodo) > 0 || pluginTodo || dpPluginTodo || mcpTodo {
 		if len(skills) > 0 {
 			env.printf("giraffe will rewrite its skill at:\n")
 			for _, p := range plain {
@@ -535,6 +596,9 @@ func Update(env *Env) int {
 		if pluginTodo {
 			env.printf("and the language server plugin %s, to run\n  %s lsp\n", PluginKey, env.LSPCommand)
 		}
+		if dpPluginTodo {
+			env.printf("and the plugin %s, with this giraffe's /%s:%s skill\n", DPPluginKey, DPPluginName, dpSkill)
+		}
 		if mcpTodo {
 			env.printf("and the MCP server %s, to run\n  %s mcp\n", MCPServer, env.MCPCommand)
 		}
@@ -553,6 +617,11 @@ func Update(env *Env) int {
 			}
 			if pluginTodo {
 				if c := env.writePluginAndRecord(); c != 0 {
+					code = c
+				}
+			}
+			if dpPluginTodo {
+				if c := env.writeDPPluginAndRecord(""); c != 0 {
 					code = c
 				}
 			}

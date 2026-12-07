@@ -11,6 +11,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io"
 	"os"
 	"os/exec"
 	"path"
@@ -143,7 +144,7 @@ var dying sync.Mutex
 // requests have a bound of their own (lspBound).
 func interactive(args []string) bool {
 	c := usagelog.Command(args)
-	return c == "install" || c == "update" || c == "lsp" || c == "mcp"
+	return c == "install" || c == "update" || c == "uninstall" || c == "lsp" || c == "mcp"
 }
 
 // baseVersion is the version of the source tree; a binary built by
@@ -167,6 +168,11 @@ var (
 	stdout = &recorder{w: os.Stdout}
 	stderr = &recorder{w: os.Stderr}
 )
+
+// stdin is what --stdin reads find's words from: a
+// skill passes the person's text through a quoted here-document, where
+// no quote, backtick or dollar sign in it reaches the shell.
+var stdin io.Reader = os.Stdin
 
 // recorder passes writes through to w and keeps the first recorderCap
 // bytes of them for the log; n counts all.
@@ -243,13 +249,14 @@ type rootSource struct {
 }
 
 // options are what giraffe itself is given, before the subcommand
-// : --query's value, --page's number, --help. One rule
-// decides every argument: what comes before the subcommand is
+// — --query's value, --page's number, --stdin, --help.
+// One rule decides every argument: what comes before the subcommand is
 // giraffe's; everything after find is the search.
 type options struct {
 	query    string
 	hasQuery bool
 	page     int
+	stdin    bool
 	help     bool
 }
 
@@ -283,6 +290,8 @@ func parseOptions(args []string) (options, []string, error) {
 			}
 			o.page = n
 			i++
+		case "--stdin":
+			o.stdin = true
 		case "--help":
 			o.help = true
 		default:
@@ -325,7 +334,16 @@ func run(ctx context.Context, args []string) int {
 	}
 	switch rest[0] {
 	case "find":
-		words := findWords(rest[1:])
+		given := rest[1:]
+		if opts.stdin {
+			b, err := io.ReadAll(stdin)
+			if err != nil {
+				fail("usage", "giraffe: --stdin: "+err.Error())
+				return 2
+			}
+			given = append(given, string(b))
+		}
+		words := findWords(given)
 		if len(words) == 0 && !opts.hasQuery {
 			fail("usage", "usage: giraffe [--query 'attr:value ...'] [--page N] find <word>... | giraffe --query 'attr:value ...' [--page N] find; giraffe --help explains")
 			return 2
@@ -341,7 +359,7 @@ func run(ctx context.Context, args []string) int {
 		}
 		return runFind(words, opts, st)
 	case "prepare":
-		if len(rest) > 1 || opts.hasQuery || opts.page != 1 {
+		if len(rest) > 1 || opts.hasQuery || opts.page != 1 || opts.stdin {
 			fail("usage", "giraffe: prepare takes no options and no arguments; run: giraffe prepare")
 			return 2
 		}
@@ -351,35 +369,38 @@ func run(ctx context.Context, args []string) int {
 		}
 		return code
 	case "lsp":
-		if len(rest) > 1 || opts.hasQuery || opts.page != 1 {
+		if len(rest) > 1 || opts.hasQuery || opts.page != 1 || opts.stdin {
 			fail("usage", "giraffe: lsp takes no options and no arguments; run: giraffe lsp")
 			return 2
 		}
 		lspGuard()
 		return runLSP(ctx)
 	case "mcp":
-		if len(rest) > 1 || opts.hasQuery || opts.page != 1 {
+		if len(rest) > 1 || opts.hasQuery || opts.page != 1 || opts.stdin {
 			fail("usage", "giraffe: mcp takes no options and no arguments; run: giraffe mcp")
 			return 2
 		}
 		lspGuard()
 		return runMCP(ctx)
 	case "map":
-		if len(rest) > 1 || opts.hasQuery || opts.page != 1 {
+		if len(rest) > 1 || opts.hasQuery || opts.page != 1 || opts.stdin {
 			ulog.Fail("usage", "giraffe: map takes no options and no arguments; run: giraffe map")
 			return 0
 		}
 		return runMap(ctx)
-	case "install", "update":
-		if opts.hasQuery || opts.page != 1 {
+	case "install", "update", "uninstall":
+		if opts.hasQuery || opts.page != 1 || opts.stdin {
 			fail("usage", "giraffe: "+rest[0]+" takes no --query or --page; run: giraffe "+rest[0])
 			return 2
 		}
 		env := skillEnv()
-		if rest[0] == "update" {
+		if rest[0] == "update" || rest[0] == "uninstall" {
 			if len(rest) > 1 {
-				fail("usage", "giraffe: update takes no options and no arguments; run: giraffe update")
+				fail("usage", "giraffe: "+rest[0]+" takes no options and no arguments; run: giraffe "+rest[0])
 				return 2
+			}
+			if rest[0] == "uninstall" {
+				return skillinst.Uninstall(env)
 			}
 			return skillinst.Update(env)
 		}
@@ -408,6 +429,7 @@ func skillEnv() *skillinst.Env {
 	}
 	return &skillinst.Env{
 		Skill:        skill.Text,
+		DPGo:         skill.DPGo,
 		Command:      command,
 		LSPCommand:   lspCommand,
 		LSPLanguages: lang.LanguageIDs(),
@@ -1352,6 +1374,7 @@ methods, fields, consts, vars) and files, tests included.
   giraffe --query 'attr:value ...' find <word>...  the same, narrowed
   giraffe --query 'attr:value ...' find  browse a place, in file order
   giraffe --page N find <word>...  the next page
+  giraffe --stdin find  words from stdin too
   giraffe prepare  build or refresh the index
   giraffe map  a map of this repository
   giraffe install | update  put this skill where agents read it

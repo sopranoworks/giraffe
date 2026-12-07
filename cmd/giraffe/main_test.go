@@ -324,6 +324,35 @@ func TestFind_AWordOnlyTheTextHolds(t *testing.T) {
 	}
 }
 
+// TestFind_Stdin: with --stdin, find searches the
+// words of what stdin holds as well, quotes, backticks and dollar signs
+// in it included, as it searches a sentence given as an argument.
+func TestFind_Stdin(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "walk.go"), []byte("package a\n\n// maxWalk bounds the walk.\nconst maxWalk = 50000\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wd, _ := os.Getwd()
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(wd)
+	out, err := os.CreateTemp(t.TempDir(), "out")
+	if err != nil {
+		t.Fatal(err)
+	}
+	savedOut, savedIn := stdout, stdin
+	stdout = &recorder{w: out}
+	stdin = strings.NewReader("---\ntitle: \"the walk's `bound`\"\n$HOME (50000) entries\n")
+	code := run(t.Context(), []string{"--stdin", "find"})
+	stdout, stdin = savedOut, savedIn
+	page, _ := os.ReadFile(out.Name())
+	out.Close()
+	if code != 0 || !strings.Contains(string(page), "walk.go:4: const maxWalk = 50000") {
+		t.Errorf("giraffe --stdin find (exit %d) does not name walk.go:4:\n%s", code, page)
+	}
+}
+
 // TestFindWords: a sentence passed to find is
 // searched as its words — edge punctuation off, function words dropped
 // while others remain, each word once, identifier-like words first.

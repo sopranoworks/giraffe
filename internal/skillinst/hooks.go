@@ -137,6 +137,21 @@ func (o *object) set(k string, v json.RawMessage) {
 	o.vals[k] = v
 }
 
+// del removes k, and reports whether it was there.
+func (o *object) del(k string) bool {
+	if _, ok := o.vals[k]; !ok {
+		return false
+	}
+	delete(o.vals, k)
+	for i, x := range o.keys {
+		if x == k {
+			o.keys = append(o.keys[:i:i], o.keys[i+1:]...)
+			break
+		}
+	}
+	return true
+}
+
 func (o *object) marshal() []byte {
 	var b bytes.Buffer
 	b.WriteByte('{')
