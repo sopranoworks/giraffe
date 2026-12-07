@@ -252,3 +252,74 @@ func TestTextSites_ReadsEveryIndexedTextFile(t *testing.T) {
 		t.Errorf("jsononlyword: sites %v in %d files, want data.json:1", sites, n)
 	}
 }
+
+// TestSplitWords: an argument with spaces is
+// several words; find 'a b c' asks what find a b c asks.
+func TestSplitWords(t *testing.T) {
+	got := splitWords([]string{"implements Ledger List Entry", "x", "  y\tz  ", ""})
+	if want := "implements Ledger List Entry x y z"; strings.Join(got, " ") != want || len(got) != 7 {
+		t.Fatalf("splitWords = %q, want the words of %q", got, want)
+	}
+}
+
+// TestTextSites_AWholeNumber: the text fallback
+// matches a word as names are matched — 50000 is not found inside
+// 250000, and the site named is the line that holds 50000 itself.
+func TestTextSites_AWholeNumber(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"client.go": "package a\n\n// too long: 250000 bytes\nvar x = 1\n",
+		"walk.go":   "package a\n\n// was 250000\nconst maxWalk = 50000\n",
+	}
+	var es []entry.Entry
+	for p, c := range files {
+		if err := os.WriteFile(filepath.Join(dir, p), []byte(c), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		es = append(es, entry.FileEntry(p, "p", "go"))
+	}
+	st := searchState{roots: []rootSource{{dir: dir, src: query.Slice(es)}}}
+	sites, n, _ := st.textSites("50000")
+	if n != 1 || len(sites) != 1 || sites[0] != "walk.go:4: const maxWalk = 50000" {
+		t.Fatalf("50000: sites %q in %d files, want walk.go:4 only", sites, n)
+	}
+}
+
+// TestFind_AWordOnlyTheTextHolds: a word that no
+// name, doc comment or path holds as a word goes to the files' text,
+// alone or beside words that did match.
+func TestFind_AWordOnlyTheTextHolds(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"client.go": "package a\n\n// tooLong matches \"too long: 250000 bytes\".\nvar tooLong = 1\n",
+		"walk.go":   "package a\n\n// maxWalk bounds the walk.\nconst maxWalk = 50000\n",
+	}
+	for p, c := range files {
+		if err := os.WriteFile(filepath.Join(dir, p), []byte(c), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wd, _ := os.Getwd()
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(wd)
+	for _, args := range [][]string{{"find", "50000"}, {"find", "maxWalk", "tooLong", "50000"}} {
+		out, err := os.CreateTemp(t.TempDir(), "out")
+		if err != nil {
+			t.Fatal(err)
+		}
+		saved := stdout
+		stdout = &recorder{w: out}
+		code := run(t.Context(), args)
+		stdout = saved
+		page, _ := os.ReadFile(out.Name())
+		out.Close()
+		if code != 0 || !strings.Contains(string(page), "walk.go:4: const maxWalk = 50000") {
+			t.Errorf("giraffe %q (exit %d) does not name walk.go:4:\n%s", args, code, page)
+		}
+		if strings.Contains(string(page), "\n## results: 50000\nname:tooLong") {
+			t.Errorf("giraffe %q matched 50000 inside 250000:\n%s", args, page)
+		}
+	}
+}

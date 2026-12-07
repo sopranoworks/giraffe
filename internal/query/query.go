@@ -419,8 +419,9 @@ func tier(e entry.Entry, lowerWord string) int {
 
 const noMatch = 6
 
-// nameTier is tier's name-based half (tiers 0-3): an exact or substring
-// match on Name, split by member-vs-top-level, with a
+// nameTier is tier's name-based half (tiers 0-3): an exact match on
+// Name, or the word where a part of the name begins (ContainsWord),
+// split by member-vs-top-level, with a
 // member's exact match before a top-level substring. Factored out
 // from tier so Search can run it only against the candidate set a
 // posting list narrows to, rather than every entry — the
@@ -434,23 +435,23 @@ func nameTier(e entry.Entry, lowerWord string) (int, bool) {
 		// A member named exactly the word before any name that merely
 		// contains it.
 		return 1, true
-	case strings.Contains(strings.ToLower(e.Name), lowerWord) && !member:
+	case ContainsWord(e.Name, lowerWord) && !member:
 		return 2, true
-	case strings.Contains(strings.ToLower(e.Name), lowerWord) && member:
+	case ContainsWord(e.Name, lowerWord) && member:
 		return 3, true
 	}
 	return 0, false
 }
 
-// docPathTier is tier's remaining half (tiers 4-5): a substring match on
-// Doc or Path, checked only for an entry nameTier already ruled out —
+// docPathTier is tier's remaining half (tiers 4-5): the word where a
+// part of Doc or Path begins (ContainsWord), checked only for an entry nameTier already ruled out —
 // tier's original switch never reaches these cases once a name match is
 // found, and Search preserves that by construction (see Search).
 func docPathTier(e entry.Entry, lowerWord string) (int, bool) {
 	switch {
-	case strings.Contains(strings.ToLower(DocOf(e)), lowerWord):
+	case ContainsWord(DocOf(e), lowerWord):
 		return 4, true
-	case strings.Contains(strings.ToLower(e.Path), lowerWord):
+	case ContainsWord(e.Path, lowerWord):
 		return 5, true
 	}
 	return 0, false

@@ -318,7 +318,7 @@ func run(ctx context.Context, args []string) int {
 	}
 	switch rest[0] {
 	case "find":
-		words := rest[1:]
+		words := splitWords(rest[1:])
 		if len(words) == 0 && !opts.hasQuery {
 			fail("usage", "usage: giraffe [--query 'attr:value ...'] [--page N] find <word>... | giraffe --query 'attr:value ...' [--page N] find; giraffe --help explains")
 			return 2
@@ -981,7 +981,7 @@ const maxTextSites = 8
 // the first maxTextSites files that hold it, how many files hold it,
 // and how many were read.
 func (st searchState) textSites(word string) (sites []string, files, searched int) {
-	needle := []byte(strings.ToLower(word))
+	needle := strings.ToLower(word)
 	var testSites []string
 	for _, r := range st.roots {
 		for e := range r.src.All() {
@@ -993,7 +993,10 @@ func (st searchState) textSites(word string) (sites []string, files, searched in
 				continue
 			}
 			searched++
-			i := bytes.Index(bytes.ToLower(content), needle)
+			// Where a part of the text begins, as names, doc comments and
+			// paths are matched (query.IndexWord): 50000
+			// is not found inside 250000 here either.
+			i := query.IndexWord(string(content), needle)
 			if i < 0 {
 				continue
 			}
@@ -1050,6 +1053,18 @@ func (st searchState) declarationLines(e entry.Entry) ([]string, bool) {
 		return lines[e.Line-1 : e.EndLine], true
 	}
 	return nil, false
+}
+
+// splitWords is the words of find's arguments: an
+// argument with spaces in it is several words, so find 'a b c' searches
+// a, b and c, as find a b c does.  grammar is unchanged — every
+// argument after find is words — only one argument may now hold several.
+func splitWords(args []string) []string {
+	var words []string
+	for _, a := range args {
+		words = append(words, strings.Fields(a)...)
+	}
+	return words
 }
 
 // helpText is what --help and a bare giraffe print (
