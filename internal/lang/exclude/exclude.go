@@ -78,6 +78,17 @@ func Extract(f scanner.File, project string, assignments map[string]string) (ent
 	return nil, nil, false, nil
 }
 
+// Denied reports whether giraffe never reads the file at p by its
+// name alone — the deny list, or an extensionless name not on the known
+// list — unless assignments index its extension (the
+// dump says which files were left out this way).
+func Denied(p string, assignments map[string]string) bool {
+	if _, indexed := assignments[path.Ext(p)]; indexed {
+		return false
+	}
+	return excluded(p)
+}
+
 func excluded(p string) bool {
 	base := path.Base(p)
 	ext := path.Ext(p)

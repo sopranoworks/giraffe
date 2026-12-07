@@ -16,3 +16,11 @@ var Text []byte
 //
 //go:embed dp-go/SKILL.md
 var DPGo []byte
+
+// ListDeclarations is the second skill giraffe install writes beside
+// find-code: its name and description say what
+// `giraffe dump` gives, for when the work needs every declaration, or
+// the same list at two revisions, rather than one thing found.
+//
+//go:embed list-declarations/SKILL.md
+var ListDeclarations []byte

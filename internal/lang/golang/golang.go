@@ -13,8 +13,10 @@ import (
 	"go/ast"
 	"go/doc"
 	"go/parser"
+	goscanner "go/scanner"
 	"go/token"
 	"path"
+	"reflect"
 	"sort"
 	"strings"
 
@@ -131,7 +133,7 @@ func Extract(f scanner.File, project string, assignments map[string]string) (ent
 				continue // a partial declaration from a file with errors
 			}
 			if d.Recv != nil {
-				if e, ok := methodEntry(f.Path, project, d, position, fset, lines); ok {
+				if e, ok := methodEntry(f.Path, project, d, position, fset, lines, content); ok {
 					decls = append(decls, e)
 				}
 				continue
@@ -139,18 +141,22 @@ func Extract(f scanner.File, project string, assignments map[string]string) (ent
 			exported := d.Name.IsExported()
 			line, end, text := lineRange(fset, d.Doc, d, lines)
 			decls = append(decls, entry.Entry{
-				Path:     f.Path,
-				Name:     d.Name.Name,
-				Kind:     "func",
-				Project:  project,
-				Scope:    scopeOf(exported),
-				Exported: exported,
-				Doc:      firstLine(d.Doc),
-				DocText:  docText(d.Doc),
-				Position: position,
-				Line:     line,
-				LineText: text,
-				EndLine:  end,
+				Path:      f.Path,
+				Name:      d.Name.Name,
+				Kind:      "func",
+				Project:   project,
+				Scope:     scopeOf(exported),
+				Exported:  exported,
+				Doc:       firstLine(d.Doc),
+				DocText:   docText(d.Doc),
+				Position:  position,
+				Line:      line,
+				LineText:  text,
+				EndLine:   end,
+				Typed:     entry.TypeWritten,
+				Body:      bodyHash(fset, content, d.Body),
+				Signature: funcSignature(fset, content, d),
+				Params:    funcParams(fset, content, d.Type),
 			})
 
 		case *ast.GenDecl:
@@ -158,7 +164,31 @@ func Extract(f scanner.File, project string, assignments map[string]string) (ent
 			if kind == "" {
 				continue // import, or another declaration kind this version does not index
 			}
+			var last *ast.ValueSpec // the const spec an empty one repeats
 			for _, spec := range d.Specs {
+				typed, body, sig := "", "", ""
+				switch s := spec.(type) {
+				case *ast.ValueSpec:
+					from := s
+					if d.Tok == token.CONST && s.Type == nil && len(s.Values) == 0 && last != nil {
+						from = last // implicit repetition: its type and its values
+					} else {
+						last = s
+					}
+					typed = entry.TypeUnwritten
+					if from.Type != nil {
+						typed = entry.TypeWritten
+					}
+					var vs []ast.Node
+					for _, v := range from.Values {
+						vs = append(vs, v)
+					}
+					body = bodyHash(fset, content, vs...)
+					sig = valueSignature(fset, content, d.Tok.String(), s, from)
+				case *ast.TypeSpec:
+					body = bodyHash(fset, content, s.Type)
+					sig = typeSignature(fset, content, s)
+				}
 				specName, ownDoc, ok := specNameAndDoc(spec)
 				if !ok {
 					continue
@@ -166,22 +196,25 @@ func Extract(f scanner.File, project string, assignments map[string]string) (ent
 				exported := ast.IsExported(specName)
 				line, end, text := lineRange(fset, adjacentDoc(ownDoc, d), spec, lines)
 				decls = append(decls, entry.Entry{
-					Path:     f.Path,
-					Name:     specName,
-					Kind:     kind,
-					Project:  project,
-					Scope:    scopeOf(exported),
-					Exported: exported,
-					Doc:      firstLine(preferDoc(ownDoc, d.Doc)),
-					DocText:  docText(preferDoc(ownDoc, d.Doc)),
-					Position: position,
-					Line:     line,
-					LineText: text,
-					EndLine:  end,
+					Path:      f.Path,
+					Name:      specName,
+					Kind:      kind,
+					Project:   project,
+					Scope:     scopeOf(exported),
+					Exported:  exported,
+					Doc:       firstLine(preferDoc(ownDoc, d.Doc)),
+					DocText:   docText(preferDoc(ownDoc, d.Doc)),
+					Position:  position,
+					Line:      line,
+					LineText:  text,
+					EndLine:   end,
+					Typed:     typed,
+					Body:      body,
+					Signature: sig,
 				})
 				if kind == "type" {
 					if ts, ok := spec.(*ast.TypeSpec); ok {
-						decls = append(decls, fieldEntries(f.Path, project, ts, position, fset, lines)...)
+						decls = append(decls, fieldEntries(f.Path, project, ts, position, fset, lines, content)...)
 					}
 				}
 			}
@@ -600,7 +633,7 @@ func lineRange(fset *token.FileSet, doc *ast.CommentGroup, node ast.Node, lines 
 // spec does not actually allow, but the extractor skips rather than
 // guesses — the same defensiveness specNameDocAndPos already applies to
 // a spec it does not recognise).
-func methodEntry(path, project string, d *ast.FuncDecl, base []entry.Position, fset *token.FileSet, lines []string) (entry.Entry, bool) {
+func methodEntry(path, project string, d *ast.FuncDecl, base []entry.Position, fset *token.FileSet, lines []string, content []byte) (entry.Entry, bool) {
 	if len(d.Recv.List) == 0 {
 		return entry.Entry{}, false // `func ( …` in a file with errors
 	}
@@ -611,18 +644,22 @@ func methodEntry(path, project string, d *ast.FuncDecl, base []entry.Position, f
 	exported := d.Name.IsExported()
 	line, end, text := lineRange(fset, d.Doc, d, lines)
 	return entry.Entry{
-		Path:     path,
-		Name:     d.Name.Name,
-		Kind:     "method",
-		Project:  project,
-		Scope:    scopeOf(exported),
-		Exported: exported,
-		Doc:      firstLine(d.Doc),
-		DocText:  docText(d.Doc),
-		Position: withPosition(base, "receiver", recv),
-		Line:     line,
-		LineText: text,
-		EndLine:  end,
+		Path:      path,
+		Name:      d.Name.Name,
+		Kind:      "method",
+		Project:   project,
+		Scope:     scopeOf(exported),
+		Exported:  exported,
+		Doc:       firstLine(d.Doc),
+		DocText:   docText(d.Doc),
+		Position:  withPosition(base, "receiver", recv),
+		Line:      line,
+		LineText:  text,
+		EndLine:   end,
+		Typed:     entry.TypeWritten,
+		Body:      bodyHash(fset, content, d.Body),
+		Signature: funcSignature(fset, content, d),
+		Params:    funcParams(fset, content, d.Type),
 	}, true
 }
 
@@ -631,7 +668,7 @@ func methodEntry(path, project string, d *ast.FuncDecl, base []entry.Position, f
 // own) is addressed, and named here, by its embedded type's own name,
 // the same identifier Go resolves it by; a blank identifier field is
 // skipped, since "_" is never addressable.
-func fieldEntries(path, project string, ts *ast.TypeSpec, base []entry.Position, fset *token.FileSet, lines []string) []entry.Entry {
+func fieldEntries(path, project string, ts *ast.TypeSpec, base []entry.Position, fset *token.FileSet, lines []string, content []byte) []entry.Entry {
 	st, ok := ts.Type.(*ast.StructType)
 	if !ok || st.Fields == nil {
 		return nil
@@ -653,18 +690,20 @@ func fieldEntries(path, project string, ts *ast.TypeSpec, base []entry.Position,
 			}
 			exported := ast.IsExported(n.Name)
 			entries = append(entries, entry.Entry{
-				Path:     path,
-				Name:     n.Name,
-				Kind:     "field",
-				Project:  project,
-				Scope:    scopeOf(exported),
-				Exported: exported,
-				Doc:      firstLine(field.Doc),
-				DocText:  strings.TrimSpace(docText(field.Doc) + "\n" + docText(field.Comment)),
-				Position: position,
-				Line:     line,
-				LineText: text,
-				EndLine:  end,
+				Path:      path,
+				Name:      n.Name,
+				Kind:      "field",
+				Project:   project,
+				Scope:     scopeOf(exported),
+				Exported:  exported,
+				Doc:       firstLine(field.Doc),
+				DocText:   strings.TrimSpace(docText(field.Doc) + "\n" + docText(field.Comment)),
+				Position:  position,
+				Line:      line,
+				LineText:  text,
+				EndLine:   end,
+				Typed:     entry.TypeWritten,
+				Signature: fieldSignature(fset, content, field),
 			})
 		}
 	}
@@ -814,4 +853,58 @@ func receiverName(t ast.Expr) string {
 		return receiverName(x.X)
 	}
 	return ""
+}
+
+// Typed and Body in Go. Go lets a declaration leave its
+// type out only in a var or const spec (the spec's Type, optional in
+// ValueSpec): such a spec is unwritten, one with Type written; an empty
+// const spec in a group repeats the previous spec's type and values, and
+// gets theirs. A func or a method always states its result (none is a
+// stated empty result), and a struct field its type: written. A type has
+// no type of its own: "". Body is the hash of a func's or a method's
+// block, a var's or a const's values (the repeated ones for an empty
+// const spec), a type's type expression.
+
+// bodyHash is the hash of the tokens of nodes as go/scanner reads them,
+// comments left out and every semicolon written ";", whether in the
+// source or inserted at a line's end, except one before a closing ) or
+// } — what a layout or a comment changes, and no more. Nil nodes are
+// skipped; "" when there is none.
+func bodyHash(fset *token.FileSet, content []byte, nodes ...ast.Node) string {
+	var toks []string
+	for _, n := range nodes {
+		if n == nil || reflect.ValueOf(n).IsNil() {
+			continue
+		}
+		from, to := fset.Position(n.Pos()).Offset, fset.Position(n.End()).Offset
+		if from < 0 || to > len(content) || from >= to {
+			continue
+		}
+		src := content[from:to]
+		var sc goscanner.Scanner
+		sf := token.NewFileSet().AddFile("", -1, len(src))
+		sc.Init(sf, src, nil, 0)
+		for {
+			_, tok, lit := sc.Scan()
+			if tok == token.EOF {
+				break
+			}
+			switch {
+			case tok == token.SEMICOLON:
+				toks = append(toks, ";")
+				continue
+			case (tok == token.RPAREN || tok == token.RBRACE) && len(toks) > 0 && toks[len(toks)-1] == ";":
+				toks = toks[:len(toks)-1]
+			}
+			if lit == "" {
+				lit = tok.String()
+			}
+			toks = append(toks, lit)
+		}
+		if len(toks) > 0 && toks[len(toks)-1] == ";" {
+			toks = toks[:len(toks)-1]
+		}
+		toks = append(toks, ",")
+	}
+	return entry.BodyHash(toks)
 }

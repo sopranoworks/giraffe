@@ -95,6 +95,16 @@ func LanguageIDs() map[string]string {
 	return ids
 }
 
+// Parsers is the set of languages a module reads declarations from: a
+// file entry whose Lang is one of them was parsed.
+func Parsers() map[string]bool {
+	out := map[string]bool{}
+	for _, m := range extractionModules {
+		out[m.name] = true
+	}
+	return out
+}
+
 // genericModule always runs last and, like exclusionModule, is never
 // reordered: every file must still reach it once every extraction
 // module has declined.

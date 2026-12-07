@@ -3,6 +3,7 @@ package skill
 import (
 	"bytes"
 	"os"
+	"regexp"
 	"testing"
 )
 
@@ -40,5 +41,26 @@ func TestDPGo_IsTheSkill(t *testing.T) {
 	}
 	if n := bytes.Count(DPGo, []byte("$ARGUMENTS")); n != 1 {
 		t.Errorf("$ARGUMENTS appears %d times; once, inside the here-document", n)
+	}
+}
+
+// The embedded list-declarations skill is the file in the repository,
+// and holds nothing Claude Code would substitute in its body.
+func TestListDeclarations_IsTheSkill(t *testing.T) {
+	disk, err := os.ReadFile("list-declarations/SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(disk, ListDeclarations) {
+		t.Fatal("embedded text differs from list-declarations/SKILL.md")
+	}
+	// Claude Code puts the skill's arguments in place of $ARGUMENTS, $0,
+	// $1, ... in the body: an awk field like $1 in an example would
+	// reach the agent as the words it passed.
+	if regexp.MustCompile(`\$(ARGUMENTS|[0-9])`).Match(ListDeclarations) {
+		t.Error("list-declarations/SKILL.md holds $ARGUMENTS or $<digit>, which Claude Code substitutes")
+	}
+	if !bytes.HasPrefix(ListDeclarations, []byte("---\nname: list-declarations\n")) {
+		t.Fatalf("no list-declarations frontmatter: %q", ListDeclarations[:40])
 	}
 }

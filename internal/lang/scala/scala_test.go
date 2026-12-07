@@ -113,3 +113,86 @@ func TestIsTestFile(t *testing.T) {
 		}
 	}
 }
+
+// Typed is written or unwritten for every kind that has
+// a type, "" for one that has none; Body is set when there is an
+// initializer or a body.
+func TestTyped(t *testing.T) {
+	src := `package p
+abstract class A(val pw: Int, var pu = 1) {
+  val vw: Long = 10L
+  val vu = 10
+  var rw: Int = 1
+  var ru = 1
+  val dw: Int
+  var dv: String
+  def fw(x: Int): Int = x
+  def fu(x: Int) = x
+  def aw: Int
+  def au()
+  given gw: Ordering[Int] = Ordering.Int
+  type T = Int
+}
+object O
+trait Tr
+enum E { case C }
+`
+	es, _ := extract("A.scala", "p", []byte(src))
+	want := map[string][2]string{
+		"pw": {entry.TypeWritten, ""}, "pu": {entry.TypeUnwritten, ""},
+		"vw": {entry.TypeWritten, "x"}, "vu": {entry.TypeUnwritten, "x"},
+		"rw": {entry.TypeWritten, "x"}, "ru": {entry.TypeUnwritten, "x"},
+		"dw": {entry.TypeWritten, ""}, "dv": {entry.TypeWritten, ""},
+		"fw": {entry.TypeWritten, "x"}, "fu": {entry.TypeUnwritten, "x"},
+		"aw": {entry.TypeWritten, ""}, "au": {entry.TypeUnwritten, ""},
+		"gw": {entry.TypeWritten, "x"}, "T": {"", ""},
+		"A": {"", "x"}, "O": {"", ""}, "Tr": {"", ""}, "E": {"", "x"}, "C": {"", ""},
+	}
+	for _, e := range es {
+		w, ok := want[e.Name]
+		if !ok || e.Kind == entry.KindFile {
+			continue
+		}
+		delete(want, e.Name)
+		if e.Typed != w[0] || (e.Body != "") != (w[1] != "") {
+			t.Errorf("%s %s: typed %q body %q, want %q and body %v", e.Kind, e.Name, e.Typed, e.Body, w[0], w[1] != "")
+		}
+	}
+	for n := range want {
+		t.Errorf("%s: not extracted", n)
+	}
+}
+
+// Body does not change with layout or comments, and changes with a
+// token.
+func TestBody_Tokens(t *testing.T) {
+	body := func(src string) string {
+		es, _ := extract("A.scala", "p", []byte(src))
+		return find(es, "A", "f").Body
+	}
+	a := body("object A {\n  def f(x: Int) = x + 1 // one\n}\n")
+	b := body("object A {\n  def f(x: Int) =\n    /* c */ x  +\n      1\n}\n")
+	c := body("object A {\n  def f(x: Int) = x + 1L\n}\n")
+	d := body("object A {\n  def f(x: Int) = { x + 1 }\n}\n")
+	if a == "" || a != b {
+		t.Errorf("layout and comments changed the body: %q, %q", a, b)
+	}
+	if a == c || a == d {
+		t.Errorf("a token change kept the body: %q, %q, %q", a, c, d)
+	}
+}
+
+// A type alias's signature holds the aliased type, so a
+// change of it shows; an abstract type's holds its bounds.
+func TestSignature_TypeAlias(t *testing.T) {
+	sig := func(src string) string {
+		es, _ := extract("A.scala", "p", []byte(src))
+		return find(es, "A", "T").Signature
+	}
+	if a, b := sig("object A { type T = Map[Int, String] }"), sig("object A { type T = Map[Long, String] }"); a != "type T = Map[Int, String]" || a == b {
+		t.Errorf("alias: %q, %q", a, b)
+	}
+	if s := sig("trait A { type T <: Ordered[T] }"); s != "type T <: Ordered[T]" {
+		t.Errorf("abstract type: %q", s)
+	}
+}

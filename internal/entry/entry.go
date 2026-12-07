@@ -92,6 +92,18 @@ type Entry struct {
 	// extends and with — each written as Signature writes a type.
 	// Nil when it names none.
 	Extends []string
+	// Typed says whether the declaration states its type:
+	// TypeWritten when it does — a function's result type, a
+	// value's type —, TypeUnwritten when the language lets it be left
+	// out and it was, so that only the compiler knows it; "" for a kind
+	// with no type of its own (a class, an interface, a type alias). Each
+	// language module documents which kinds get which value.
+	Typed string
+	// Body is a short hash of the declaration's initializer or body
+	// (BodyHash), from its tokens with comments and layout left out, so
+	// two revisions of a declaration hash alike when only its layout or
+	// comments changed; "" when it has none.
+	Body string
 
 	// Size is the file's byte size on disk, and DeclCount the number of
 	// declarations extracted from it (0 when no language module found

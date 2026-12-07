@@ -8,9 +8,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"io"
 	"os"
 	"os/exec"
@@ -28,6 +25,7 @@ import (
 	"github.com/sopranoworks/giraffe/internal/gconfig"
 	"github.com/sopranoworks/giraffe/internal/index"
 	"github.com/sopranoworks/giraffe/internal/lang"
+	"github.com/sopranoworks/giraffe/internal/lang/golang"
 	"github.com/sopranoworks/giraffe/internal/limits"
 	"github.com/sopranoworks/giraffe/internal/output"
 	"github.com/sopranoworks/giraffe/internal/query"
@@ -140,11 +138,12 @@ var dying sync.Mutex
 
 // interactive is whether the command runs on a person's or a session's
 // time rather than a search's: install and update ask questions, and lsp
-// serves a session for as long as it lasts, as mcp does — its
-// requests have a bound of their own (lspBound).
+// serves a session for as long as it lasts, as mcp does — its requests
+// have a bound of their own (lspBound). dump writes a whole tree: a
+// file, not an answer within a search's time.
 func interactive(args []string) bool {
 	c := usagelog.Command(args)
-	return c == "install" || c == "update" || c == "uninstall" || c == "lsp" || c == "mcp"
+	return c == "install" || c == "update" || c == "uninstall" || c == "lsp" || c == "mcp" || c == "dump"
 }
 
 // baseVersion is the version of the source tree; a binary built by
@@ -305,6 +304,7 @@ func parseOptions(args []string) (options, []string, error) {
 //
 //	giraffe [options] find <word>...
 //	giraffe prepare
+//	giraffe dump [dump's own arguments]
 //	giraffe lsp
 //	giraffe --help
 //	giraffe
@@ -388,6 +388,12 @@ func run(ctx context.Context, args []string) int {
 			return 0
 		}
 		return runMap(ctx)
+	case "dump":
+		if opts.hasQuery || opts.page != 1 || opts.stdin {
+			fail("usage", "giraffe: dump takes its own arguments, after dump; giraffe dump --help lists them")
+			return 2
+		}
+		return runDump(ctx, rest[1:])
 	case "install", "update", "uninstall":
 		if opts.hasQuery || opts.page != 1 || opts.stdin {
 			fail("usage", "giraffe: "+rest[0]+" takes no --query or --page; run: giraffe "+rest[0])
@@ -429,6 +435,7 @@ func skillEnv() *skillinst.Env {
 	}
 	return &skillinst.Env{
 		Skill:        skill.Text,
+		Companions:   []skillinst.Companion{{Name: "list-declarations", Text: skill.ListDeclarations}},
 		DPGo:         skill.DPGo,
 		Command:      command,
 		LSPCommand:   lspCommand,
@@ -760,11 +767,10 @@ func withMembers(answers []output.WordAnswer, page int, src query.Entries) {
 
 // withImplementers attaches to each Go interface the page can print the
 // types that declare every one of its methods: an
-// interface's methods are read from its own lines, and every method
-// in the index is grouped by its receiver's type and directory. A
-// type whose group holds all of them is listed, as its type's entry
-// when the index has one. One pass over the index, and only when an
-// interface is on the page.
+// interface's methods are read from its own lines (golang.InterfaceMethods),
+// and every method in the index is grouped by its receiver's type and
+// directory (query.GoMethodSets). One pass over the index, and only
+// when an interface is on the page.
 func (st searchState) withImplementers(answers []output.WordAnswer, page int) {
 	type iface struct {
 		e       *entry.Entry
@@ -774,7 +780,7 @@ func (st searchState) withImplementers(answers []output.WordAnswer, page int) {
 	for _, a := range answers {
 		for i := 0; i < len(a.Matches) && i < page*output.PageSize; i++ {
 			e := &a.Matches[i]
-			if e.Kind != "type" || e.Lang != "go" || !strings.Contains(e.LineText, "interface") {
+			if !golang.MaybeInterface(*e) {
 				continue
 			}
 			if ms := st.interfaceMethods(*e); len(ms) > 0 {
@@ -785,89 +791,21 @@ func (st searchState) withImplementers(answers []output.WordAnswer, page int) {
 	if len(ifaces) == 0 {
 		return
 	}
-	type owner struct{ dir, name string }
-	methods := map[owner]map[string]bool{}
-	types := map[owner]entry.Entry{}
-	firstPath := map[owner]string{}
-	for e := range st.entries.All() {
-		switch {
-		case e.Kind == "method" && len(e.Position) > 1 && e.Position[1].Name == "receiver":
-			o := owner{path.Dir(e.Path), e.Position[1].Value}
-			if methods[o] == nil {
-				methods[o] = map[string]bool{}
-				firstPath[o] = e.Path
-			}
-			methods[o][e.Name] = true
-		case e.Kind == "type" && len(e.Position) < 2:
-			types[owner{path.Dir(e.Path), e.Name}] = e
-		}
-	}
+	sets := query.GoMethodSets(st.entries.All())
 	for _, f := range ifaces {
-		var found []entry.Entry
-		for o, ms := range methods {
-			all := true
-			for _, m := range f.methods {
-				if !ms[m] {
-					all = false
-					break
-				}
-			}
-			if !all {
-				continue
-			}
-			if t, ok := types[o]; ok {
-				found = append(found, t)
-			} else {
-				found = append(found, entry.Entry{Name: o.name, Path: firstPath[o]})
-			}
-		}
-		sort.Slice(found, func(i, j int) bool {
-			if found[i].Test != found[j].Test {
-				return !found[i].Test
-			}
-			if found[i].Path != found[j].Path {
-				return found[i].Path < found[j].Path
-			}
-			return found[i].Name < found[j].Name
-		})
-		f.e.Implementers = found
+		f.e.Implementers = sets.Implementing(f.methods)
 	}
 }
 
 // interfaceMethods is the names of the methods a Go interface declares
 // itself, read from its own lines; nil when they do not parse as one.
-// An embedded interface's methods are not followed.
 func (st searchState) interfaceMethods(e entry.Entry) []string {
 	for _, r := range st.roots {
 		content, err := os.ReadFile(filepath.Join(r.dir, filepath.FromSlash(e.Path)))
 		if err != nil {
 			continue
 		}
-		lines := strings.Split(string(content), "\n")
-		if e.Line < 1 || e.EndLine > len(lines) || e.EndLine < e.Line {
-			return nil
-		}
-		src := "package p\n" + strings.Join(lines[e.Line-1:e.EndLine], "\n")
-		f, err := parser.ParseFile(token.NewFileSet(), "", src, parser.SkipObjectResolution)
-		if err != nil {
-			return nil
-		}
-		var names []string
-		ast.Inspect(f, func(n ast.Node) bool {
-			ts, ok := n.(*ast.TypeSpec)
-			if !ok || ts.Name.Name != e.Name {
-				return true
-			}
-			if it, ok := ts.Type.(*ast.InterfaceType); ok {
-				for _, m := range it.Methods.List {
-					for _, id := range m.Names {
-						names = append(names, id.Name)
-					}
-				}
-			}
-			return false
-		})
-		return names
+		return golang.InterfaceMethods(content, e)
 	}
 	return nil
 }
@@ -1365,8 +1303,8 @@ func (st searchState) declarationLines(e entry.Entry) ([]string, bool) {
 // where. : test files are indexed too, and a callers:
 // site now carries its own line, not just its place —
 // so this says it is already there.
-const helpText = `giraffe: an index of this repository's declarations (Go: types, funcs,
-methods, fields, consts, vars) and files, tests included.
+const helpText = `giraffe: an index of this repo's declarations and files (Go,
+TypeScript, Scala).
 
   giraffe find <word>...           entries whose name, doc or path
                                    has <word>, closest first;
@@ -1377,6 +1315,7 @@ methods, fields, consts, vars) and files, tests included.
   giraffe --stdin find  words from stdin too
   giraffe prepare  build or refresh the index
   giraffe map  a map of this repository
+  giraffe dump  all facts to a file; dump --help
   giraffe install | update  put this skill where agents read it
   giraffe --help  this text
 

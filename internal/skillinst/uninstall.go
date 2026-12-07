@@ -1,6 +1,7 @@
 package skillinst
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -64,6 +65,21 @@ func (env *Env) removeSkill(e Entry) error {
 	}
 	os.Remove(filepath.Dir(e.Path)) // only when empty
 	env.printf("removed %s\n", e.Path)
+	for i, p := range env.companionPaths(e.Path) {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		if !bytes.Equal(b, env.Companions[i].Text) {
+			env.printf("kept %s (changed by hand)\n", p)
+			continue
+		}
+		if err := os.Remove(p); err != nil {
+			return err
+		}
+		os.Remove(filepath.Dir(p))
+		env.printf("removed %s\n", p)
+	}
 	return nil
 }
 

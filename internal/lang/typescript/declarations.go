@@ -80,6 +80,14 @@ func (w *walker) fold() {
 		if w.sigs[i] && i+1 < len(w.out) && sameDecl(e, w.out[i+1]) {
 			next := &w.out[i+1]
 			next.Line, next.LineText = e.Line, e.LineText
+			// every overload signature is the declaration's, the
+			// implementation's last
+			next.Signature = e.Signature + "; " + next.Signature
+			// the signatures are the type callers see: the
+			// implementation's own result type is not
+			if !w.sigs[i+1] || e.Typed == entry.TypeUnwritten {
+				next.Typed = e.Typed
+			}
 			if e.DocText != "" {
 				next.Doc, next.DocText = e.Doc, e.DocText
 			}
@@ -159,11 +167,17 @@ func (w *walker) statement(outer, n int32, own *owner, exported, ambient bool) {
 	case "class_declaration", "abstract_class_declaration":
 		name := t.child(n, "name")
 		e := w.declare(outer, n, name, "class", own, exported, ambient, false)
+		if e != nil {
+			e.Extends = w.heritage(n)
+		}
 		if body := t.child(n, "body"); body >= 0 && e != nil {
 			w.classBody(body, &owner{entry.Position{Name: "class", Value: e.Name}, e.Exported})
 		}
 	case "interface_declaration":
 		e := w.declare(outer, n, t.child(n, "name"), "interface", own, exported, ambient, false)
+		if e != nil {
+			e.Extends = w.heritage(n)
+		}
 		if body := t.child(n, "body"); body >= 0 && e != nil {
 			w.typeMembers(body, &owner{entry.Position{Name: "interface", Value: e.Name}, e.Exported})
 		}
@@ -408,20 +422,103 @@ func (w *walker) entry(outer, n, name int32, kind string, read []int32) *entry.E
 	if w.record != nil {
 		w.record(t, n, append(append(read, name, outer), docNodes...))
 	}
-	return &entry.Entry{
-		Path:     w.path,
-		Name:     nm,
-		Kind:     kind,
-		Project:  w.project,
-		Doc:      firstLine(doc),
-		DocText:  doc,
-		Ext:      ext(w.path),
-		Lang:     langName,
-		Line:     int(start) + 1,
-		LineText: text,
-		EndLine:  int(t.lastRow(n)) + 1,
-		Test:     w.test,
+	kw := ""
+	if t.nodes[n].kind == "variable_declarator" {
+		kw = kind
 	}
+	sig := w.signature(n, kw)
+	if len(t.nodes[n].children) == 0 {
+		sig = t.text(n) // an enum member written as its name alone
+	}
+	return &entry.Entry{
+		Signature: sig,
+		Params:    w.params(n),
+		Typed:     w.typed(n, kind),
+		Body:      w.bodyHash(n),
+		Path:      w.path,
+		Name:      nm,
+		Kind:      kind,
+		Project:   w.project,
+		Doc:       firstLine(doc),
+		DocText:   doc,
+		Ext:       ext(w.path),
+		Lang:      langName,
+		Line:      int(start) + 1,
+		LineText:  text,
+		EndLine:   int(t.lastRow(n)) + 1,
+		Test:      w.test,
+	}
+}
+
+// typed is Typed for the declaration n of kind, by the
+// field of tree-sitter-typescript's rule that holds its type, optional
+// in every one of them:
+//   - function_declaration, generator_function_declaration,
+//     function_signature, method_definition, method_signature,
+//     abstract_method_signature: return_type — written when present,
+//     else unwritten; "" for a constructor and a set accessor, which
+//     cannot state one. An overloaded function is written when every
+//     overload signature states its result (fold), whatever its
+//     implementation says;
+//   - variable_declarator, public_field_definition, property_signature:
+//     type — written when present, else unwritten;
+//   - class, interface, type alias, enum, enum member, namespace,
+//     module: "" — a kind with no type of its own.
+func (w *walker) typed(n int32, kind string) string {
+	t := w.t
+	field := ""
+	switch t.nodes[n].kind {
+	case "function_declaration", "generator_function_declaration", "function_signature",
+		"method_definition", "method_signature", "abstract_method_signature":
+		if kind == "constructor" {
+			return ""
+		}
+		for _, c := range t.nodes[n].children {
+			if t.nodes[c].kind == "set" && !t.nodes[c].named {
+				return ""
+			}
+		}
+		field = "return_type"
+	case "variable_declarator", "public_field_definition", "property_signature":
+		field = "type"
+	default:
+		return ""
+	}
+	if t.child(n, field) >= 0 {
+		return entry.TypeWritten
+	}
+	return entry.TypeUnwritten
+}
+
+// bodyHash is Body for n: the hash of the tokens n holds under its body
+// and value fields — a function's or a class's body, an initializer, an
+// aliased type, an enum member's value —, comments left out; "" when it
+// has none.
+func (w *walker) bodyHash(n int32) string {
+	t := w.t
+	var toks []string
+	var walk func(c int32)
+	walk = func(c int32) {
+		nd := t.nodes[c]
+		if isComment(nd.kind) {
+			return
+		}
+		if len(nd.children) == 0 {
+			if nd.end > nd.start {
+				toks = append(toks, t.text(c))
+			}
+			return
+		}
+		for _, k := range nd.children {
+			walk(k)
+		}
+	}
+	for _, c := range t.nodes[n].children {
+		if f := t.nodes[c].field; f == "body" || f == "value" {
+			walk(c)
+		}
+	}
+	return entry.BodyHash(toks)
 }
 
 // declName is a name node's name: an identifier's text, a string

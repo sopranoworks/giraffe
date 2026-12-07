@@ -17,6 +17,11 @@ const File = "SKILL.md"
 // the global configuration lives, who the person is, and the terminal.
 type Env struct {
 	Skill []byte
+	// Companions are skills written beside Skill wherever it goes into
+	// an agent's skills directory, each in its own directory under the
+	// same parent: rewritten when Skill is, removed when
+	// it is. They are not entries of their own in the install list.
+	Companions []Companion
 	// DPGo is the /dp:go skill, which the dp plugin
 	// carries; nil, and no such plugin is offered, when there is none.
 	DPGo []byte
@@ -37,6 +42,42 @@ type Env struct {
 	In         *bufio.Reader
 	Out        io.Writer
 	Err        io.Writer
+}
+
+// Companion is a skill written beside giraffe's own: its directory
+// name, which is its frontmatter name, and its text.
+type Companion struct {
+	Name string
+	Text []byte
+}
+
+// companionPaths are the companions' files beside the skill at f, when
+// f is giraffe's skill in a directory of its own name — an agent's
+// skills directory; none for a --path destination.
+func (env *Env) companionPaths(f string) []string {
+	dir := filepath.Dir(f)
+	if b := filepath.Base(dir); b != SkillName && b != OldSkillName {
+		return nil
+	}
+	var out []string
+	for _, c := range env.Companions {
+		out = append(out, filepath.Join(filepath.Dir(dir), c.Name, File))
+	}
+	return out
+}
+
+// writeCompanions writes the companions beside the skill at f.
+func (env *Env) writeCompanions(f string) error {
+	for i, p := range env.companionPaths(f) {
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			return err
+		}
+		if err := writeFile(p, env.Companions[i].Text); err != nil {
+			return err
+		}
+		env.printf("wrote %s\n", p)
+	}
+	return nil
 }
 
 // Options are install's: what was given, as given. Scope and Where are
@@ -324,6 +365,10 @@ func (env *Env) write(files []string, askExisting bool) int {
 			if err == nil {
 				list.Set(f, env.Skill)
 				env.printf("wrote %s\n", f)
+				if err := env.writeCompanions(f); err != nil {
+					env.fail("%v", err)
+					code = 1
+				}
 				wrote++
 				continue
 			}

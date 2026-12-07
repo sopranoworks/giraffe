@@ -48,6 +48,16 @@ offset and limit), not the whole file. `none:` means no name, doc comment
 or path holds the word; `text:` under it says where the word occurs in
 the files' text, or that it occurs in none of them.
 
+For a question about every declaration at once rather than one lookup —
+every public member, what changed between two revisions, every caller
+of every function — run `giraffe dump`, or `giraffe dump --rev <tag or
+commit>` for a revision that is not checked out. It writes the
+repository's parse as a ctags-like list to a file, one fact
+per line in fixed tab-separated columns (declarations with their access,
+signature and parameter types; calls; uses; implementations), and
+prints the file's path: grep, cut, join or diff it, as two dumps of two
+revisions diff. `giraffe dump --help` lists the columns.
+
 The answer for the words this skill was asked with:
 
 !`giraffe find "$ARGUMENTS" 2>&1 | grep -v '^usage: giraffe ' || echo '(no words were given)'`

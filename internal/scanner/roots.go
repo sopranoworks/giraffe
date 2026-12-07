@@ -99,3 +99,21 @@ func ProjectFor(relPath string, markerDirs []string, names map[string]string, fa
 	}
 	return names[dir]
 }
+
+// ProjectsOf is ProjectFor over a whole tree's paths: the
+// marker files among paths, by the markers scope recognises, decide each
+// path's project the way enumeration does, so a file no module reads —
+// excluded, binary, a link, a submodule — is given the project the files
+// beside it are given.
+func ProjectsOf(paths []string, scope Scope, rootBase string) func(string) string {
+	markers := mergedMarkers(scope)
+	var markerPaths []string
+	for _, p := range paths {
+		if isMarker(p, markers) {
+			markerPaths = append(markerPaths, p)
+		}
+	}
+	dirs := MarkerDirs(markerPaths)
+	names := ProjectNames(dirs, rootBase)
+	return func(p string) string { return ProjectFor(p, dirs, names, rootBase) }
+}

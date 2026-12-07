@@ -524,3 +524,159 @@ func TestExtract_SyntaxErrorKeepsTheRest(t *testing.T) {
 		}
 	}
 }
+
+func extractGo(t *testing.T, src string) []entry.Entry {
+	t.Helper()
+	es, _, _, err := Extract(scanner.WithContent("a.go", []byte(src)), "p", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return es[1:]
+}
+
+// A var or a const without a type is unwritten, every
+// other kind that has a type is written, a type is ""; Body is set when
+// there is a body or a value.
+func TestTyped(t *testing.T) {
+	src := `package a
+var VW int = 1
+var VU = 1
+var VD int
+const CW int64 = 10
+const CU = 10
+const (
+	GW int = iota
+	GR
+	GU = iota
+	GS
+)
+func F() {}
+func FR() (int, error) { return 0, nil }
+func Asm(x int) int
+type T struct{ X int }
+func (T) M() int { return 1 }
+`
+	want := map[string][2]string{
+		"VW": {entry.TypeWritten, "x"}, "VU": {entry.TypeUnwritten, "x"}, "VD": {entry.TypeWritten, ""},
+		"CW": {entry.TypeWritten, "x"}, "CU": {entry.TypeUnwritten, "x"},
+		"GW": {entry.TypeWritten, "x"}, "GR": {entry.TypeWritten, "x"}, "GU": {entry.TypeUnwritten, "x"}, "GS": {entry.TypeUnwritten, "x"},
+		"F": {entry.TypeWritten, "x"}, "FR": {entry.TypeWritten, "x"}, "Asm": {entry.TypeWritten, ""},
+		"T": {"", "x"}, "X": {entry.TypeWritten, ""}, "M": {entry.TypeWritten, "x"},
+	}
+	for _, e := range extractGo(t, src) {
+		w, ok := want[e.Name]
+		if !ok {
+			t.Errorf("unexpected %s", e.Name)
+			continue
+		}
+		delete(want, e.Name)
+		if e.Typed != w[0] || (e.Body != "") != (w[1] != "") {
+			t.Errorf("%s %s: typed %q body %q, want %q and body %v", e.Kind, e.Name, e.Typed, e.Body, w[0], w[1] != "")
+		}
+	}
+	for n := range want {
+		t.Errorf("%s: not extracted", n)
+	}
+}
+
+// Body does not change with layout or comments, and changes with a
+// token.
+func TestBody_Tokens(t *testing.T) {
+	body := func(src string) string {
+		return extractGo(t, "package a\n"+src)[0].Body
+	}
+	a := body("func F(x int) int { return x + 1 } // one\n")
+	b := body("func F(x int) int {\n\t// c\n\treturn x +\n\t\t1\n}\n")
+	c := body("func F(x int) int { return x + 2 }\n")
+	if a == "" || a != b {
+		t.Errorf("layout and comments changed the body: %q, %q", a, b)
+	}
+	if a == c {
+		t.Errorf("a token change kept the body: %q", a)
+	}
+	v1, v2, v3 := body("var V = 10\n"), body("var V = /* ten */ 10 // x\n"), body("var V = 10.0\n")
+	if v1 == "" || v1 != v2 || v1 == v3 {
+		t.Errorf("var V: %q %q %q", v1, v2, v3)
+	}
+}
+
+// Signature and Params for every Go kind that has a type
+// or a parameter list, the same whatever the layout.
+func TestSignature(t *testing.T) {
+	src := `package a
+
+// F does.
+func F[T any](a, b int, c ...string) (int, error) { return 0, nil }
+func (r *Recv[K]) M(ch chan<- int, m map[string][]*T) <-chan int { return nil }
+type S struct { // c
+	A, B int ` + "`json:\"a\"`" + `
+	*Emb
+}
+type I interface{ M() error; ~int | string }
+type Al = map[string]int
+type N []byte
+var V, W int = 1, 2
+var X = 3
+const (
+	G Kind = iota
+	H
+)
+`
+	want := map[string][2]string{
+		"F":   {"func F[T any](a, b int, c ...string) (int, error)", "(int,int,...string)"},
+		"M":   {"func (r *Recv[K]) M(ch chan<- int, m map[string][]*T) <-chan int", "(chan<-int,map[string][]*T)"},
+		"S":   {"type S struct", ""},
+		"A":   {"A, B int `json:\"a\"`", ""},
+		"Emb": {"*Emb", ""},
+		"I":   {"type I interface{ M() error; ~int | string }", ""},
+		"Al":  {"type Al = map[string]int", ""},
+		"N":   {"type N []byte", ""},
+		"V":   {"var V, W int", ""},
+		"X":   {"var X", ""},
+		"G":   {"const G Kind", ""},
+		"H":   {"const H Kind", ""},
+	}
+	for _, e := range extractGo(t, src) {
+		w, ok := want[e.Name]
+		if !ok {
+			continue
+		}
+		delete(want, e.Name)
+		if e.Signature != w[0] || e.Params != w[1] {
+			t.Errorf("%s: signature %q params %q, want %q %q", e.Name, e.Signature, e.Params, w[0], w[1])
+		}
+	}
+	for n := range want {
+		t.Errorf("%s: not extracted", n)
+	}
+	// the same declarations laid out otherwise, with comments
+	other := `package a
+func F[T any](
+	a, b int, // x
+	c ...string,
+) (int,
+	error) {
+	return 0, nil
+}
+type I interface {
+	M() error /* y */
+	~int | string
+}
+`
+	for _, e := range extractGo(t, other) {
+		switch e.Name {
+		case "F":
+			if e.Signature != "func F[T any](a, b int, c ...string) (int, error)" || e.Params != "(int,int,...string)" {
+				t.Errorf("F laid out: %q %q", e.Signature, e.Params)
+			}
+		case "I":
+			if e.Signature != "type I interface{ M() error; ~int | string }" {
+				t.Errorf("I laid out: %q", e.Signature)
+			}
+		}
+	}
+	// a change of the result type changes the signature
+	if e := extractGo(t, "package a\nfunc F() int64 { return 0 }\n")[0]; e.Signature != "func F() int64" {
+		t.Errorf("F() int64: %q", e.Signature)
+	}
+}

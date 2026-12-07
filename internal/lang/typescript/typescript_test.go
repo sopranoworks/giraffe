@@ -331,3 +331,161 @@ func TestIsTestFile(t *testing.T) {
 		t.Errorf("declaration and call in a spec file should carry test:true")
 	}
 }
+
+// Typed is written or unwritten for every kind that can
+// state a type, "" for one that cannot; Body is set when there is an
+// initializer or a body.
+func TestTyped(t *testing.T) {
+	src := `export function fw(a: number): string { return "x" }
+export function fu(a: number) { return 1 }
+export function* gu() { yield 1 }
+export function ov(a: string): string;
+export function ov(a: number): number;
+export function ov(a: any) { return a }
+export function om(a: string);
+export function om(a: number): number;
+export function om(a: any): any { return a }
+export declare function sw(): void;
+export const vw: number = 1, vu = 2;
+export let lu;
+export class C {
+  constructor(x: number) {}
+  pw: number = 1;
+  pu = 1;
+  pd;
+  mw(): number { return 1 }
+  mu() { return 1 }
+  get gu() { return 1 }
+  set su(v: number) {}
+}
+export abstract class B { abstract aw(): void; abstract au(); }
+export interface I { iw: number; iu; mw(): void; mu(); }
+export type T = number;
+export enum E { A = 1, EB }
+export namespace N {}
+`
+	_, es, _ := decls(t, "a.ts", src)
+	want := map[string][2]string{
+		"fw": {entry.TypeWritten, "x"}, "fu": {entry.TypeUnwritten, "x"}, "gu": {entry.TypeUnwritten, "x"},
+		"ov": {entry.TypeWritten, "x"}, "om": {entry.TypeUnwritten, "x"}, "sw": {entry.TypeWritten, ""},
+		"vw": {entry.TypeWritten, "x"}, "vu": {entry.TypeUnwritten, "x"}, "lu": {entry.TypeUnwritten, ""},
+		"constructor": {"", "x"}, "pw": {entry.TypeWritten, "x"}, "pu": {entry.TypeUnwritten, "x"}, "pd": {entry.TypeUnwritten, ""},
+		"mw": {entry.TypeWritten, ""}, "mu": {entry.TypeUnwritten, ""}, "su": {"", "x"},
+		"aw": {entry.TypeWritten, ""}, "au": {entry.TypeUnwritten, ""},
+		"iw": {entry.TypeWritten, ""}, "iu": {entry.TypeUnwritten, ""},
+		"C": {"", "x"}, "B": {"", "x"}, "I": {"", "x"}, "T": {"", "x"}, "A": {"", "x"}, "EB": {"", ""}, "E": {"", "x"}, "N": {"", "x"},
+	}
+	seen := map[string]bool{}
+	for _, e := range es {
+		w, ok := want[e.Name]
+		if !ok {
+			continue
+		}
+		key := e.Kind + " " + e.Name
+		seen[e.Name] = true
+		if e.Name == "mw" || e.Name == "mu" {
+			// a class's method has a body, an interface's has none
+			w[1] = map[bool]string{true: "x", false: ""}[e.Position[1].Name == "class"]
+		}
+		if e.Name == "gu" && e.Kind == "accessor" {
+			w = [2]string{entry.TypeUnwritten, "x"}
+		}
+		if e.Typed != w[0] || (e.Body != "") != (w[1] != "") {
+			t.Errorf("%s: typed %q body %q, want %q and body %v", key, e.Typed, e.Body, w[0], w[1] != "")
+		}
+	}
+	for n := range want {
+		if !seen[n] {
+			t.Errorf("%s: not extracted", n)
+		}
+	}
+}
+
+// Body does not change with layout or comments, and changes with a
+// token.
+func TestBody_Tokens(t *testing.T) {
+	body := func(src string) string {
+		_, es, _ := decls(t, "a.ts", src)
+		return es[0].Body
+	}
+	a := body("export const f = (x: number) => x + 1; // one\n")
+	b := body("export const f =\n  /* c */ (x: number)\n    =>  x +\n  1;\n")
+	c := body("export const f = (x: number) => x + 1n;\n")
+	d := body("export const f = (x: number) => `${x}` + 1;\n")
+	if a == "" || a != b {
+		t.Errorf("layout and comments changed the body: %q, %q", a, b)
+	}
+	if a == c || a == d {
+		t.Errorf("a token change kept the body: %q, %q, %q", a, c, d)
+	}
+}
+
+// Signature, Params and Extends for every TypeScript kind
+// that has a type, a parameter list or parents, the same whatever the
+// layout.
+func TestSignature(t *testing.T) {
+	src := `/** doc */
+export async function f<T extends X>(a: number, b?: string, ...c: T[]): Promise<T> { return x }
+export function ov(a: string): string;
+export function ov(a: any) { return a }
+export abstract class C<T> extends B<T> implements I, J {
+  @dec() private readonly p?: number = 1;
+  static m<U>(this: C, o: O = {}): void {}
+  get g(): number { return 1 }
+}
+export interface I extends K<string>, L { x: number; n(a: number): void }
+export type T<K> = { a: K } | null;
+export const v: Map<string, number[]> = new Map(), w = 2;
+export enum E { A = 1, B }
+export type Mode = 'commands' | ` + "`files ${string}`" + `;
+`
+	want := map[string][3]string{
+		"Mode": {"type Mode = 'commands' | `files ${string}`", "", ""},
+		"f":    {"async function f<T extends X>(a: number, b?: string, ...c: T[]): Promise<T>", "(number,string,...T[])", ""},
+		"ov":   {"function ov(a: string): string; function ov(a: any)", "(any)", ""},
+		"C":    {"abstract class C<T> extends B<T> implements I, J", "", "B<T>,I,J"},
+		"p":    {"private readonly p?: number", "", ""},
+		"m":    {"static m<U>(this: C, o: O = { }): void", "(C,O)", ""},
+		"g":    {"get g(): number", "()", ""},
+		"I":    {"interface I extends K<string>, L", "", "K<string>,L"},
+		"x":    {"x: number", "", ""},
+		"n":    {"n(a: number): void", "(number)", ""},
+		"T":    {"type T<K> = { a: K } | null", "", ""},
+		"v":    {"const v: Map<string, number[]>", "", ""},
+		"w":    {"const w", "", ""},
+		"E":    {"enum E", "", ""},
+		"A":    {"A", "", ""},
+		"B":    {"B", "", ""},
+	}
+	_, es, _ := decls(t, "a.ts", src)
+	for _, e := range es {
+		w, ok := want[e.Name]
+		if !ok {
+			continue
+		}
+		delete(want, e.Name)
+		if e.Signature != w[0] || e.Params != w[1] || strings.Join(e.Extends, ",") != w[2] {
+			t.Errorf("%s: signature %q params %q extends %v, want %q %q %q", e.Name, e.Signature, e.Params, e.Extends, w[0], w[1], w[2])
+		}
+	}
+	for n := range want {
+		t.Errorf("%s: not extracted", n)
+	}
+	_, es, _ = decls(t, "a.ts", "export function g({ a, b, }: {\n  a: string\n  b?: number,\n}): void {}\n")
+	if es[0].Signature != "function g({ a, b }: { a: string; b?: number }): void" {
+		t.Errorf("type literal, line ends: %q", es[0].Signature)
+	}
+	_, es, _ = decls(t, "a.ts", "export function g({ a, b }: { a: string; b?: number; }): void {}\n")
+	if es[0].Signature != "function g({ a, b }: { a: string; b?: number }): void" {
+		t.Errorf("type literal, semicolons: %q", es[0].Signature)
+	}
+	other := "export async function f<T extends X>(\n  a: number, // one\n  b?: string,\n  ...c: T[]\n): Promise<\n  T\n> {\n  return x\n}\n"
+	_, es, _ = decls(t, "a.ts", other)
+	if es[0].Signature != "async function f<T extends X>(a: number, b?: string, ...c: T[]): Promise<T>" {
+		t.Errorf("f laid out: %q", es[0].Signature)
+	}
+	_, es, _ = decls(t, "a.ts", "export function f(): Promise<number> { return x }\n")
+	if es[0].Signature != "function f(): Promise<number>" {
+		t.Errorf("a changed result type: %q", es[0].Signature)
+	}
+}

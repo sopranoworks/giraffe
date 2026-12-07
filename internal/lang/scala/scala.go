@@ -265,6 +265,8 @@ func (w *walker) add(decl, outer, docAt, name *sitter.Node, kind string, own *ow
 		Test:      w.test,
 		Signature: w.signature(decl, body),
 		Params:    w.params(decl),
+		Typed:     typed(decl),
+		Body:      w.bodyHash(body),
 	}
 	in := nm
 	if own != nil {
@@ -275,6 +277,66 @@ func (w *walker) add(decl, outer, docAt, name *sitter.Node, kind string, own *ow
 	w.spans = append(w.spans, span{in, e.Line, e.EndLine})
 	w.out = append(w.out, e)
 	return &w.out[len(w.out)-1]
+}
+
+// typed is Typed for the declaration n, by the field of
+// tree-sitter-scala's rule that holds its type:
+//   - val_definition, var_definition (`val x: T = …`): its type field,
+//     optional in the rule — written when present, else unwritten;
+//   - function_definition, function_declaration (`def f(…): T`): its
+//     return_type field, optional — written when present, else
+//     unwritten (a procedure or a result left to inference);
+//   - class_parameter (a class's val or var parameter): its type field,
+//     optional;
+//   - val_declaration, var_declaration (abstract `val x: T`): type is
+//     required, so always written;
+//   - given_definition: return_type is required, so always written;
+//   - class, object, trait, enum, enum case, type, package object: ""
+//     — a kind with no type of its own.
+func typed(n *sitter.Node) string {
+	field := ""
+	switch n.Kind() {
+	case "val_definition", "var_definition", "class_parameter":
+		field = "type"
+	case "function_definition", "function_declaration":
+		field = "return_type"
+	case "val_declaration", "var_declaration", "given_definition":
+		return entry.TypeWritten
+	default:
+		return ""
+	}
+	if n.ChildByFieldName(field) != nil {
+		return entry.TypeWritten
+	}
+	return entry.TypeUnwritten
+}
+
+// bodyHash is Body for body, a declaration's initializer or body: the
+// hash of its tokens as written, comments left out, a string literal
+// one token; "" when body is nil.
+func (w *walker) bodyHash(body *sitter.Node) string {
+	if body == nil {
+		return ""
+	}
+	var toks []string
+	var walk func(c *sitter.Node)
+	walk = func(c *sitter.Node) {
+		switch c.Kind() {
+		case "comment", "block_comment":
+			return
+		}
+		if c.ChildCount() == 0 || strings.HasSuffix(c.Kind(), "string") {
+			if c.EndByte() > c.StartByte() {
+				toks = append(toks, w.text(c))
+			}
+			return
+		}
+		for i := uint(0); i < c.ChildCount(); i++ {
+			walk(c.Child(i))
+		}
+	}
+	walk(body)
+	return entry.BodyHash(toks)
 }
 
 // access is n's access modifier as written, whitespace removed, or
