@@ -3,6 +3,7 @@ package skillinst
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -88,38 +89,112 @@ type Options struct {
 	Path          string
 	HasAgent      bool
 	HasPath       bool
+	// Experimental is what --experimental named. Without it install
+	// writes the skills and nothing else.
+	Experimental Experiments
 }
+
+// Experiments are the things install writes besides the skills. None has
+// been shown to be used by an agent, so each is written only when the
+// person names it with --experimental.
+type Experiments struct {
+	Hook bool // the session-start hook that runs giraffe map
+	MCP  bool // giraffe mcp as a Claude Code MCP server
+	DP   bool // the /dp:go plugin, in find-code's place for Claude Code
+}
+
+// ExperimentNames are the names --experimental takes, in the order help
+// lists them.
+var ExperimentNames = []string{"hook", "mcp", "dp"}
+
+// Any reports whether anything experimental was named.
+func (x Experiments) Any() bool { return x.Hook || x.MCP || x.DP }
+
+// ErrHelp is what ParseOptions returns for --help: the caller prints
+// InstallHelp.
+var ErrHelp = errors.New("help")
+
+// InstallHelp is `giraffe install --help`.
+const InstallHelp = `giraffe install [--global | --local] [--agent <name> | --path <dir>]
+
+Writes giraffe's two skills, find-code and list-declarations, where the
+agents read skills, and records each file in the install list. Nothing
+else is written, and nothing else is asked about.
+
+  --global        the person's own skills directory (the default)
+  --local         this repository's
+  --agent <name>  one agent: claude, codex, or one configured in the
+                  agents file; without it, every agent, asked first
+  --path <dir>    a directory of your choice, for an agent giraffe does
+                  not know
+
+giraffe update rewrites what the install list records; giraffe
+uninstall removes it.
+
+Experimental (not shown to be used):
+
+  --experimental <name>[,<name>...]
+        hook  a session-start hook that runs giraffe map (Claude Code,
+              Codex)
+        mcp   giraffe mcp as an MCP server for Claude Code (global)
+        dp    the /dp:go plugin for Claude Code (global); find-code is
+              not written for Claude Code beside it
+`
 
 // ParseOptions reads the arguments after `install`.
 func ParseOptions(args []string) (Options, error) {
 	var o Options
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
+		case "--help", "-h":
+			return o, ErrHelp
 		case "--global":
 			o.Global = true
 		case "--local":
 			o.Local = true
-		case "--agent", "--path":
+		case "--agent", "--path", "--experimental":
 			if i+1 >= len(args) {
 				return o, fmt.Errorf("%s takes a value", args[i])
 			}
-			if args[i] == "--agent" {
+			switch args[i] {
+			case "--agent":
 				if o.HasAgent {
 					return o, fmt.Errorf("--agent given twice; one agent, or none for every agent")
 				}
 				o.Agent, o.HasAgent = args[i+1], true
-			} else {
+			case "--path":
 				if o.HasPath {
 					return o, fmt.Errorf("--path given twice")
 				}
 				o.Path, o.HasPath = args[i+1], true
+			default:
+				if err := o.Experimental.add(args[i+1]); err != nil {
+					return o, err
+				}
 			}
 			i++
 		default:
-			return o, fmt.Errorf("install takes --global | --local, --agent <name>, --path <dir>; not %q", args[i])
+			return o, fmt.Errorf("install takes --global | --local, --agent <name>, --path <dir>, --experimental <name>; not %q", args[i])
 		}
 	}
 	return o, nil
+}
+
+// add takes the comma-separated names of one --experimental.
+func (x *Experiments) add(v string) error {
+	for _, n := range strings.Split(v, ",") {
+		switch strings.TrimSpace(n) {
+		case "hook":
+			x.Hook = true
+		case "mcp":
+			x.MCP = true
+		case "dp":
+			x.DP = true
+		default:
+			return fmt.Errorf("unknown experimental %q; known: %s", strings.TrimSpace(n), strings.Join(ExperimentNames, ", "))
+		}
+	}
+	return nil
 }
 
 // Validate rejects the combinations that contradict each other.
@@ -198,9 +273,11 @@ func targets(o Options, agents []Agent, home, repo string) ([]string, error) {
 	return out, nil
 }
 
-// Install writes the skill where o says, asking where the choice is
-// giraffe's (every agent) or an existing skill would be overwritten,
-// and records each destination it wrote. It returns the exit code.
+// Install writes the skills where o says, asking only where the choice
+// is giraffe's (every agent) or an existing skill would be overwritten,
+// and records each file it wrote. What --experimental names is written
+// too, without a question: naming it is the asking. It returns the exit
+// code.
 func Install(env *Env, o Options) int {
 	agents, err := Agents(env.CfgDir)
 	if err != nil {
@@ -223,81 +300,58 @@ func Install(env *Env, o Options) int {
 		env.fail("%v", err)
 		return 2
 	}
+	x := o.Experimental
 	var hooks []string
-	if env.Command != "" {
-		if hooks, err = hookTargets(o, agents, env.Home, repo); err != nil {
-			env.fail("%v", err)
-			return 2
+	if x.Hook {
+		switch {
+		case o.HasPath:
+			env.printf("experimental hook not written: --path installs a skill only\n")
+		case env.Command == "":
+			env.printf("experimental hook not written: this giraffe's path cannot be named\n")
+		default:
+			if hooks, err = hookTargets(o, agents, env.Home, repo); err != nil {
+				env.fail("%v", err)
+				return 2
+			}
 		}
 	}
-	plugin := env.pluginOffered(o, agents)
-	mcp := env.mcpOffered(o, agents)
+	mcp := x.MCP && env.mcpOffered(o, agents)
+	if x.MCP && !mcp {
+		env.printf("experimental mcp not written: it is for Claude Code at global scope\n")
+	}
 	// For Claude Code at the person's own scope the dp plugin takes the
 	// skill's place: find-code is not written into Claude Code's skills
 	// directory beside it.
-	dpPlugin := env.dpPluginOffered(o, agents)
+	dpPlugin := x.DP && env.dpPluginOffered(o, agents)
+	if x.DP && !dpPlugin {
+		env.printf("experimental dp not written: it is for Claude Code at global scope\n")
+	}
 	claudeSkill := ""
 	if dpPlugin {
 		claudeSkill = env.claudeSkill(agents)
+		files = without(files, claudeSkill)
 	}
 	if !o.HasAgent && !o.HasPath {
-		if dpPlugin {
-			files = without(files, claudeSkill)
-		}
 		if len(files) > 0 {
-			env.printf("giraffe will write its skill to:\n")
+			env.printf("giraffe will write its skills to:\n")
 			for _, f := range files {
 				env.printf("  %s\n", f)
 			}
 		}
-		dpPlugin = dpPlugin && env.showDPPlugin()
-		todo, bad := env.showHooks(hooks)
-		plugin = plugin && env.showPlugin()
-		mcp = mcp && env.showMCP()
-		if !env.ask("Install?") {
-			env.printf("nothing written\n")
-			return 0
-		}
-		code := 0
-		if len(files) > 0 {
-			code = env.write(files, true)
-			env.noteOld(files)
-		}
-		if dpPlugin {
-			if c := env.writeDPPluginAndRecord(claudeSkill); c != 0 {
-				code = c
-			}
-		}
-		if c := env.writeHooks(todo); c != 0 || bad {
-			code = 1
-		}
-		if plugin {
-			if c := env.writePluginAndRecord(); c != 0 {
-				code = c
-			}
-		}
-		if mcp {
-			if c := env.writeMCPAndRecord(); c != 0 {
-				code = c
-			}
-		}
-		return code
 	}
-	// The dp plugin goes into the person's Claude Code settings, so it is
-	// asked about first, on its own; taken, the find-code skill is not
-	// written for Claude Code too.
+	dpPlugin = dpPlugin && env.showDPPlugin()
+	todo, bad := env.showHooks(hooks)
+	mcp = mcp && env.showMCP()
+	if !o.HasAgent && !o.HasPath && !env.ask("Install?") {
+		env.printf("nothing written\n")
+		return 0
+	}
 	code := 0
-	if dpPlugin && env.showDPPlugin() {
-		if env.ask("Add the /dp:go plugin?") {
-			if c := env.writeDPPluginAndRecord(claudeSkill); c != 0 {
-				code = c
-			}
-			files = without(files, claudeSkill)
-		} else {
-			env.printf("dp plugin not written\n")
+	if dpPlugin {
+		if c := env.writeDPPluginAndRecord(claudeSkill); c != 0 {
+			code = c
 		}
-	} else if dpPlugin {
-		files = without(files, claudeSkill)
+		env.experimental("the /dp:go plugin")
 	}
 	if len(files) > 0 {
 		if c := env.write(files, true); c != 0 {
@@ -305,46 +359,28 @@ func Install(env *Env, o Options) int {
 		}
 		env.noteOld(files)
 	}
-	// With --agent the skill is written without a question unless one is
-	// already there; the hook goes into the person's own settings, so
-	// what it adds is shown and asked about every time.
-	if todo, bad := env.showHooks(hooks); len(todo) > 0 || bad {
-		if bad {
-			code = 1
-		}
-		if len(todo) > 0 {
-			if env.ask("Add the hook?") {
-				if c := env.writeHooks(todo); c != 0 {
-					code = c
-				}
-			} else {
-				env.printf("hook not written\n")
-			}
-		}
+	if bad {
+		code = 1
 	}
-	// The plugin goes into the person's Claude Code settings too, so it
-	// is asked about on its own, as the hook is.
-	if plugin && env.showPlugin() {
-		if env.ask("Add the language server plugin?") {
-			if c := env.writePluginAndRecord(); c != 0 {
-				code = c
-			}
-		} else {
-			env.printf("plugin not written\n")
+	if len(todo) > 0 {
+		if c := env.writeHooks(todo); c != 0 {
+			code = c
 		}
+		env.experimental("the session-start hook")
 	}
-	// The MCP server goes into the person's ~/.claude.json, and is asked
-	// about on its own too.
-	if mcp && env.showMCP() {
-		if env.ask("Add the MCP server?") {
-			if c := env.writeMCPAndRecord(); c != 0 {
-				code = c
-			}
-		} else {
-			env.printf("MCP server not written\n")
+	if mcp {
+		if c := env.writeMCPAndRecord(); c != 0 {
+			code = c
 		}
+		env.experimental("the MCP server")
 	}
 	return code
+}
+
+// experimental says, in one line, that what was just written is an
+// experiment.
+func (env *Env) experimental(what string) {
+	env.printf("experimental: %s has not been shown to be used by an agent; giraffe uninstall removes it\n", what)
 }
 
 // write puts the skill at each file, asking first about one that is
@@ -526,6 +562,18 @@ func Update(env *Env) int {
 	list := Load(env.CfgDir)
 	code := 0
 
+	// What an earlier giraffe wrote without --experimental is an
+	// experiment all the same, and is marked so.
+	marked := false
+	for i, e := range list.Entries {
+		if !e.Experimental && (e.IsHook() || e.IsMCP() || e.Plugin == DPPluginKey) {
+			list.Entries[i].Experimental, marked = true, true
+		}
+	}
+	if marked {
+		_ = list.Save()
+	}
+
 	// A hook the person took out of their settings is gone on purpose,
 	// as a deleted skill is: its entry goes, and it is not put back.
 	var hooks []Entry
@@ -553,20 +601,11 @@ func Update(env *Env) int {
 		}
 	}
 
-	// The plugin is rewritten when what this giraffe writes differs from
-	// what is installed; one the person disabled or removed is gone on
-	// purpose, and its entry goes.
-	pluginTodo := false
+	// The language server plugin is not offered any more: one an earlier
+	// giraffe wrote is left as it is, and uninstall takes it out.
 	for _, e := range list.Entries {
-		if e.Plugin != PluginKey || env.LSPCommand == "" {
-			continue
-		}
-		switch pluginState(env.Home, env.LSPCommand, env.LSPLanguages) {
-		case PluginAbsent:
-			list.Drop(e.Path)
-			_ = list.Save()
-		case PluginOther:
-			pluginTodo = true
+		if e.Plugin == PluginKey {
+			env.printf("the language server plugin %s is not offered any more and is left as it is; giraffe uninstall removes it\n", PluginKey)
 		}
 	}
 
@@ -620,7 +659,7 @@ func Update(env *Env) int {
 			plain = append(plain, shown+" ("+st.String()+")")
 		}
 	}
-	if len(skills) > 0 || len(hookTodo) > 0 || pluginTodo || dpPluginTodo || mcpTodo {
+	if len(skills) > 0 || len(hookTodo) > 0 || dpPluginTodo || mcpTodo {
 		if len(skills) > 0 {
 			env.printf("giraffe will rewrite its skill at:\n")
 			for _, p := range plain {
@@ -637,9 +676,6 @@ func Update(env *Env) int {
 			if contains(hookTodo, h.Path) {
 				env.printf("and the session-start hook in %s, from\n  %s\nto\n  %s\n", h.Path, h.Command, env.Command)
 			}
-		}
-		if pluginTodo {
-			env.printf("and the language server plugin %s, to run\n  %s lsp\n", PluginKey, env.LSPCommand)
 		}
 		if dpPluginTodo {
 			env.printf("and the plugin %s, with this giraffe's /%s:%s skill\n", DPPluginKey, DPPluginName, dpSkill)
@@ -660,11 +696,6 @@ func Update(env *Env) int {
 			if c := env.writeHooks(hookTodo); c != 0 {
 				code = c
 			}
-			if pluginTodo {
-				if c := env.writePluginAndRecord(); c != 0 {
-					code = c
-				}
-			}
 			if dpPluginTodo {
 				if c := env.writeDPPluginAndRecord(""); c != 0 {
 					code = c
@@ -680,35 +711,13 @@ func Update(env *Env) int {
 		}
 	}
 
-	repo := env.RepoDir()
-	stray := env.strays(agents, list, repo)
-	var strayHooks []string
-	if env.Command != "" {
-		strayHooks = env.strayHooks(agents, list, repo)
+	// Update rewrites what the list records and nothing else: a giraffe
+	// skill the list does not have is named and left as it is.
+	stray := env.strays(agents, list, env.RepoDir())
+	for _, p := range stray {
+		env.printf("not in the install list, left as it is: %s (giraffe install records it)\n", p)
 	}
-	taken := 0
-	if len(stray) > 0 || len(strayHooks) > 0 {
-		env.printf("a giraffe skill or hook the install list does not have:\n")
-		for _, p := range append(append([]string{}, stray...), strayHooks...) {
-			if n, ok := renamed(p); ok {
-				p += " -> " + n
-			}
-			env.printf("  %s\n", p)
-		}
-		if env.ask("Take them into the list and update them?") {
-			if len(stray) > 0 {
-				if c := env.moveRenamed(stray); c != 0 {
-					code = c
-				}
-			}
-			if c := env.writeHooks(strayHooks); c != 0 {
-				code = c
-			}
-			taken = len(stray) + len(strayHooks)
-		}
-	}
-
-	if len(list.Entries) == 0 && taken == 0 {
+	if len(list.Entries) == 0 {
 		return Install(env, Options{})
 	}
 	return code

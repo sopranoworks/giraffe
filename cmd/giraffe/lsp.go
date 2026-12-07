@@ -177,6 +177,10 @@ type lspAnswer struct {
 
 // runLSP serves the protocol on stdin and stdout until exit or the end
 // of input.
+//
+// install does not offer it: Claude Code starts a language server on an
+// edit and wants diagnostics after edits, and this one answers lookups
+// from the index and gives none, so it is not the server that slot is for.
 func runLSP(ctx context.Context) int {
 	s := &lspServer{jobs: make(chan lspJob), out: bufio.NewWriter(os.Stdout)}
 	s.root, _ = os.Getwd()

@@ -8,9 +8,9 @@ import (
 	"testing"
 )
 
-// TestUninstall: after an install that took both
-// plugins, the hook and the MCP server, uninstall leaves no dp or
-// language server record, keeps every other key of the person's files,
+// TestUninstall: after an install that took every experiment — the dp
+// plugin, the hook, the MCP server — and a language server plugin an
+// earlier giraffe wrote, uninstall leaves no dp or language server record, keeps every other key of the person's files,
 // and empties the list.
 func TestUninstall(t *testing.T) {
 	f := newFixture(t)
@@ -19,10 +19,13 @@ func TestUninstall(t *testing.T) {
 	os.WriteFile(cs, []byte(`{"model": "opus", "enabledPlugins": {"other@market": true}}`), 0o644)
 	cj := f.file(".claude.json")
 	os.WriteFile(cj, []byte(`{"theme": "dark", "mcpServers": {"mine": {"command": "x"}}}`), 0o644)
-	e := f.pluginEnv("y\ny\ny\ny\n") // dp, hook, LSP plugin, MCP
+	e := f.pluginEnv("")
 	e.DPGo = dpText
 	e.MCPCommand = "/opt/a/giraffe"
-	if c := Install(e, Options{Agent: "claude", HasAgent: true}); c != 0 {
+	if c := Install(e, Options{Agent: "claude", HasAgent: true, Experimental: Experiments{Hook: true, MCP: true, DP: true}}); c != 0 {
+		t.Fatal(c, f.err.String())
+	}
+	if c := e.writePluginAndRecord(); c != 0 { // as an earlier giraffe did
 		t.Fatal(c, f.err.String())
 	}
 	if len(Load(f.cfg).Entries) != 4 {

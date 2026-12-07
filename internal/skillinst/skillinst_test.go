@@ -186,37 +186,44 @@ func TestUpdate(t *testing.T) {
 	}
 }
 
-func TestUpdate_FindsAHandPlacedSkill_AndAnEmptyListInstalls(t *testing.T) {
+// TestUpdate_NamesAHandPlacedSkill_AndAnEmptyListInstalls: update
+// rewrites what the install list records and nothing else; a giraffe
+// skill an agent has that the list does not is named and left as it is,
+// and a skill that is not giraffe's is not named. With an empty list,
+// update does what install does.
+func TestUpdate_NamesAHandPlacedSkill_AndAnEmptyListInstalls(t *testing.T) {
 	f := newFixture(t)
+	hand := []byte("---\nname: find-code\n---\nhand\n")
 	os.MkdirAll(f.file(".agents/skills/find-code"), 0o755)
-	os.WriteFile(f.file(".agents/skills/find-code/SKILL.md"), []byte("---\nname: find-code\n---\nhand\n"), 0o644)
+	os.WriteFile(f.file(".agents/skills/find-code/SKILL.md"), hand, 0o644)
 	os.MkdirAll(f.file(".claude/skills/find-code"), 0o755)
 	os.WriteFile(f.file(".claude/skills/find-code/SKILL.md"), []byte("---\nname: other\n---\nnot ours\n"), 0o644)
-	Update(f.env("y\n", skillText))
-	if !strings.Contains(f.out.String(), ".agents/skills/find-code/SKILL.md") || strings.Contains(f.out.String(), ".claude/skills/find-code/SKILL.md") {
+	list := Load(f.cfg)
+	list.Set(f.file(".claude/skills/find-code/SKILL.md"), []byte("x")) // something listed, so update does not install
+	list.Save()
+	Update(f.env("n\n", skillText))
+	if !strings.Contains(f.out.String(), "not in the install list, left as it is: "+f.file(".agents/skills/find-code/SKILL.md")) {
 		t.Fatalf("out = %q", f.out.String())
 	}
-	if e := Load(f.cfg).Entries; len(e) != 1 || !strings.HasSuffix(e[0].Path, ".agents/skills/find-code/SKILL.md") {
-		t.Fatalf("entries = %v", e)
+	if b, _ := os.ReadFile(f.file(".agents/skills/find-code/SKILL.md")); !bytes.Equal(b, hand) || Load(f.cfg).Has(f.file(".agents/skills/find-code/SKILL.md")) {
+		t.Fatal("a skill the list does not have was rewritten or taken into the list")
 	}
-	if b, _ := os.ReadFile(f.file(".claude/skills/find-code/SKILL.md")); strings.Contains(string(b), "name: find-code") {
-		t.Fatal("a skill that is not giraffe's was touched")
-	}
-	// Empty list, nothing found: behaves as install with no options.
+	// Empty list: behaves as install with no options.
 	g := newFixture(t)
 	Update(g.env("y\n", skillText))
-	if !strings.Contains(g.out.String(), "giraffe will write its skill to") || len(Load(g.cfg).Entries) != 2 {
+	if !strings.Contains(g.out.String(), "giraffe will write its skills to") || len(Load(g.cfg).Entries) != 2 {
 		t.Fatalf("out = %q entries = %v", g.out.String(), Load(g.cfg).Entries)
 	}
 }
 
 // TestUpdate_ReplacesTheOldNamedSkill: a skill giraffe
-// wrote under its old name, giraffe, at a built-in agent's destination —
-// in the list or placed by hand — is replaced by the skill under its new
+// wrote under its old name, giraffe, at a built-in agent's destination,
+// in the list, is replaced by the skill under its new
 // name, find-code: the new one is written beside it, the old one and its
 // directory go, and the list holds the new path only. A skill at a
 // destination the person configured keeps its path; install writes the
-// new name and says the old one is still there.
+// new name and says the old one is still there. One placed by hand is
+// not in the list, and update names it and leaves it.
 func TestUpdate_ReplacesTheOldNamedSkill(t *testing.T) {
 	f := newFixture(t)
 	old := []byte("---\nname: giraffe\ndescription: d\n---\nolder\n")
@@ -241,16 +248,17 @@ func TestUpdate_ReplacesTheOldNamedSkill(t *testing.T) {
 		t.Fatal("install removed the old skill")
 	}
 
-	if c := Update(f.env("y\ny\n", skillText)); c != 0 {
+	if c := Update(f.env("y\n", skillText)); c != 0 {
 		t.Fatal(c, f.err.String())
 	}
 	if !strings.Contains(f.out.String(), oldClaude+" -> "+f.file(".claude/skills/find-code/SKILL.md")) {
 		t.Fatalf("update did not show the move:\n%s", f.out.String())
 	}
-	for _, p := range []string{oldClaude, oldCodex} {
-		if _, err := os.Stat(filepath.Dir(p)); err == nil {
-			t.Errorf("%s is still there", filepath.Dir(p))
-		}
+	if _, err := os.Stat(filepath.Dir(oldClaude)); err == nil {
+		t.Errorf("%s is still there", filepath.Dir(oldClaude))
+	}
+	if b, _ := os.ReadFile(oldCodex); !bytes.Equal(b, old) || !strings.Contains(f.out.String(), "left as it is: "+oldCodex) {
+		t.Errorf("the hand-placed old skill was changed, or not named:\n%s", f.out.String())
 	}
 	var paths []string
 	for _, e := range Load(f.cfg).Entries {
@@ -259,7 +267,7 @@ func TestUpdate_ReplacesTheOldNamedSkill(t *testing.T) {
 			t.Errorf("%s is not the new skill", e.Path)
 		}
 	}
-	if strings.Join(paths, " ") != f.file(".agents/skills/find-code/SKILL.md")+" "+f.file(".claude/skills/find-code/SKILL.md") {
+	if strings.Join(paths, " ") != f.file(".claude/skills/find-code/SKILL.md") {
 		t.Fatalf("entries = %v", paths)
 	}
 

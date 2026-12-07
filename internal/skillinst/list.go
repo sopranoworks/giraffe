@@ -29,6 +29,11 @@ type Entry struct {
 	// MCP is the key of the MCP server set in the file
 	// at Path, running Command.
 	MCP string `json:"mcp,omitempty"`
+	// Experimental marks what install writes only when the person names
+	// it with --experimental: the hook, the MCP server, the dp plugin.
+	// An entry an earlier giraffe wrote without it is marked when update
+	// rewrites it.
+	Experimental bool `json:"experimental,omitempty"`
 }
 
 // IsHook reports whether e records a hook rather than a skill.
@@ -140,11 +145,11 @@ func (l *List) Set(path string, content []byte) {
 func (l *List) SetHook(path, command string) {
 	for i := range l.Entries {
 		if l.Entries[i].Path == path {
-			l.Entries[i] = Entry{Path: path, Hook: HookEvent, Command: command}
+			l.Entries[i] = Entry{Path: path, Hook: HookEvent, Command: command, Experimental: true}
 			return
 		}
 	}
-	l.Entries = append(l.Entries, Entry{Path: path, Hook: HookEvent, Command: command})
+	l.Entries = append(l.Entries, Entry{Path: path, Hook: HookEvent, Command: command, Experimental: true})
 }
 
 // SetPlugin records that giraffe wrote the plugin key, its installed
@@ -157,7 +162,7 @@ func (l *List) SetPlugin(path, key, command string) {
 			out = append(out, e)
 		}
 	}
-	l.Entries = append(out, Entry{Path: path, Plugin: key, Command: command})
+	l.Entries = append(out, Entry{Path: path, Plugin: key, Command: command, Experimental: key != PluginKey})
 }
 
 // SetMCP records that giraffe set the MCP server in the file at path,
@@ -169,7 +174,7 @@ func (l *List) SetMCP(path, command string) {
 			out = append(out, e)
 		}
 	}
-	l.Entries = append(out, Entry{Path: path, MCP: MCPKey, Command: command})
+	l.Entries = append(out, Entry{Path: path, MCP: MCPKey, Command: command, Experimental: true})
 }
 
 // Drop removes path's entry.

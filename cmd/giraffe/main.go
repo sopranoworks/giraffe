@@ -411,6 +411,10 @@ func run(ctx context.Context, args []string) int {
 			return skillinst.Update(env)
 		}
 		o, err := skillinst.ParseOptions(rest[1:])
+		if err == skillinst.ErrHelp {
+			fmt.Fprint(stdout, skillinst.InstallHelp)
+			return 0
+		}
 		if err != nil {
 			fail("usage", "giraffe: "+err.Error())
 			return 2

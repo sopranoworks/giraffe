@@ -53,7 +53,7 @@ func (f *fixture) hookEnv(answers, command string) *Env {
 	return e
 }
 
-// TestInstall_AddsTheHook_KeepingTheRest: install
+// TestInstall_AddsTheHook_KeepingTheRest: install --experimental hook
 // adds one SessionStart group running giraffe map to Claude Code's
 // settings and to Codex's hooks.json, shows it before writing, records
 // it, and changes nothing else in the person's file — keys, their
@@ -64,7 +64,7 @@ func TestInstall_AddsTheHook_KeepingTheRest(t *testing.T) {
 	os.MkdirAll(filepath.Dir(cs), 0o755)
 	os.WriteFile(cs, []byte(settings), 0o644)
 
-	if c := Install(f.hookEnv("y\n", cmdA), Options{}); c != 0 {
+	if c := Install(f.hookEnv("y\n", cmdA), Options{Experimental: Experiments{Hook: true}}); c != 0 {
 		t.Fatal(c, f.err.String())
 	}
 	out := f.out.String()
@@ -113,9 +113,17 @@ func TestInstall_AddsTheHook_KeepingTheRest(t *testing.T) {
 	if hooks != 2 {
 		t.Errorf("install list holds %d hooks, want 2", hooks)
 	}
+	for _, e := range Load(f.cfg).Entries {
+		if e.IsHook() && !e.Experimental {
+			t.Errorf("a hook is not recorded as experimental: %+v", e)
+		}
+	}
+	if !strings.Contains(out, "experimental: the session-start hook has not been shown to be used") {
+		t.Errorf("install did not say the hook is experimental:\n%s", out)
+	}
 
 	// A second install adds no second hook.
-	if c := Install(f.hookEnv("y\n", cmdA), Options{}); c != 0 {
+	if c := Install(f.hookEnv("y\n", cmdA), Options{Experimental: Experiments{Hook: true}}); c != 0 {
 		t.Fatal(c)
 	}
 	if !strings.Contains(f.out.String(), cs+" already runs giraffe map") {
@@ -136,7 +144,7 @@ func TestInstall_ReplacesAnotherGiraffesHook(t *testing.T) {
 	if err := writeHook(cs, "/old/bin/giraffe map"); err != nil {
 		t.Fatal(err)
 	}
-	if c := Install(f.hookEnv("y\n", cmdA), Options{HasAgent: true, Agent: "claude"}); c != 0 {
+	if c := Install(f.hookEnv("", cmdA), Options{HasAgent: true, Agent: "claude", Experimental: Experiments{Hook: true}}); c != 0 {
 		t.Fatal(c, f.err.String())
 	}
 	if !strings.Contains(f.out.String(), "from\n  /old/bin/giraffe map\nto\n  /opt/a/giraffe map") {
@@ -148,27 +156,28 @@ func TestInstall_ReplacesAnotherGiraffesHook(t *testing.T) {
 	}
 }
 
-// TestInstall_HookIsAsked_AndPathHasNone: with --agent the hook is shown
-// and asked about, n leaves the settings alone; --path installs a skill
-// only; a file that is not a JSON object is reported and not touched.
-func TestInstall_HookIsAsked_AndPathHasNone(t *testing.T) {
+// TestInstall_HookOnlyWhenNamed_AndPathHasNone: without --experimental
+// hook nothing is said or asked about a hook and the settings are left
+// alone; --path installs a skill only and says so; a file that is not a
+// JSON object is reported and not touched.
+func TestInstall_HookOnlyWhenNamed_AndPathHasNone(t *testing.T) {
 	f := newFixture(t)
 	cs := f.file(".claude/settings.json")
-	if c := Install(f.hookEnv("n\n", cmdA), Options{HasAgent: true, Agent: "claude"}); c != 0 {
+	if c := Install(f.hookEnv("", cmdA), Options{HasAgent: true, Agent: "claude"}); c != 0 {
 		t.Fatal(c)
 	}
-	if _, err := os.Stat(cs); err == nil || !strings.Contains(f.out.String(), "hook not written") {
-		t.Errorf("n wrote the hook:\n%s", f.out.String())
+	if _, err := os.Stat(cs); err == nil || strings.Contains(f.out.String(), "hook") || strings.Contains(f.out.String(), "[y/n]") {
+		t.Errorf("a hook was written, shown or asked about:\n%s", f.out.String())
 	}
-	if c := Install(f.hookEnv("", cmdA), Options{HasPath: true, Path: filepath.Join(f.home, "p")}); c != 0 {
+	if c := Install(f.hookEnv("", cmdA), Options{HasPath: true, Path: filepath.Join(f.home, "p"), Experimental: Experiments{Hook: true}}); c != 0 {
 		t.Fatal(c)
 	}
-	if strings.Contains(f.out.String(), "hook") {
-		t.Errorf("--path spoke of a hook:\n%s", f.out.String())
+	if !strings.Contains(f.out.String(), "experimental hook not written: --path installs a skill only") {
+		t.Errorf("--path did not say why there is no hook:\n%s", f.out.String())
 	}
 	os.MkdirAll(filepath.Dir(cs), 0o755)
 	os.WriteFile(cs, []byte("// a comment\n{}"), 0o644)
-	if c := Install(f.hookEnv("y\n", cmdA), Options{HasAgent: true, Agent: "claude"}); c == 0 {
+	if c := Install(f.hookEnv("", cmdA), Options{HasAgent: true, Agent: "claude", Experimental: Experiments{Hook: true}}); c == 0 {
 		t.Errorf("an unreadable settings file was not reported")
 	}
 	if b, _ := os.ReadFile(cs); string(b) != "// a comment\n{}" {
@@ -181,7 +190,7 @@ func TestInstall_HookIsAsked_AndPathHasNone(t *testing.T) {
 // list and not put back.
 func TestUpdate_Hooks(t *testing.T) {
 	f := newFixture(t)
-	if c := Install(f.hookEnv("y\n", "/old/giraffe map"), Options{}); c != 0 {
+	if c := Install(f.hookEnv("y\n", "/old/giraffe map"), Options{Experimental: Experiments{Hook: true}}); c != 0 {
 		t.Fatal(c, f.err.String())
 	}
 	cs, cx := f.file(".claude/settings.json"), f.file(".codex/hooks.json")

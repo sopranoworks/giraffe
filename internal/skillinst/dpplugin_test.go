@@ -17,21 +17,22 @@ func (f *fixture) dpEnv(answers string) *Env {
 	return e
 }
 
-// TestInstall_TheDPPlugin_InPlaceOfTheSkill: with
-// --agent claude the dp plugin is asked about first; taken, it is
-// installed and enabled from giraffe's marketplace with its manifest
-// and /dp:go, and the find-code skill is not written for Claude Code.
+// TestInstall_TheDPPlugin_InPlaceOfTheSkill: with --agent claude
+// --experimental dp the plugin is written without a question, installed
+// and enabled from giraffe's marketplace with its manifest and /dp:go,
+// said to be experimental, and the find-code skill is not written for
+// Claude Code.
 func TestInstall_TheDPPlugin_InPlaceOfTheSkill(t *testing.T) {
 	f := newFixture(t)
 	cs := f.file(".claude/settings.json")
 	os.MkdirAll(filepath.Dir(cs), 0o755)
 	os.WriteFile(cs, []byte(`{"model": "opus"}`), 0o644)
 
-	if c := Install(f.dpEnv("y\n"), Options{Agent: "claude", HasAgent: true}); c != 0 {
+	if c := Install(f.dpEnv(""), Options{Agent: "claude", HasAgent: true, Experimental: Experiments{DP: true}}); c != 0 {
 		t.Fatal(c, f.err.String())
 	}
-	if !strings.Contains(f.out.String(), "Add the /dp:go plugin?") {
-		t.Errorf("install did not ask about the plugin:\n%s", f.out.String())
+	if strings.Contains(f.out.String(), "[y/n]") || !strings.Contains(f.out.String(), "experimental: the /dp:go plugin") {
+		t.Errorf("install asked, or did not say the plugin is experimental:\n%s", f.out.String())
 	}
 	if exists(f.file(".claude/skills/find-code/SKILL.md")) {
 		t.Error("the find-code skill was written beside the plugin")
@@ -73,7 +74,7 @@ func TestInstall_TheDPPlugin_InPlaceOfTheSkill(t *testing.T) {
 		t.Errorf("state after install = %v", st)
 	}
 	list := Load(f.cfg)
-	if len(list.Entries) != 1 || list.Entries[0].Plugin != DPPluginKey {
+	if len(list.Entries) < 1 || list.Entries[0].Plugin != DPPluginKey || !list.Entries[0].Experimental {
 		t.Errorf("install list = %+v", list.Entries)
 	}
 	if n := NotCurrent(f.cfg, skillText); n != 0 {
@@ -81,44 +82,30 @@ func TestInstall_TheDPPlugin_InPlaceOfTheSkill(t *testing.T) {
 	}
 }
 
-// TestInstall_TheDPPlugin_BesideTheLSPPlugin: both plugins live in
-// giraffe's one marketplace, and its marketplace.json lists both.
-func TestInstall_TheDPPlugin_BesideTheLSPPlugin(t *testing.T) {
+// TestInstall_TheDPPlugin_NotWithoutTheFlag: without --experimental dp
+// nothing is asked and the skill is written, as for any agent.
+func TestInstall_TheDPPlugin_NotWithoutTheFlag(t *testing.T) {
 	f := newFixture(t)
-	e := f.pluginEnv("y\nn\ny\n") // the dp plugin? y — the hook? n — the LSP plugin? y
-	e.DPGo = dpText
-	if c := Install(e, Options{Agent: "claude", HasAgent: true}); c != 0 {
-		t.Fatal(c, f.err.String())
-	}
-	var m struct {
-		Plugins []struct {
-			Name, Source string
-		} `json:"plugins"`
-	}
-	b, _ := os.ReadFile(f.file(".claude/plugins/marketplaces/giraffe/.claude-plugin/marketplace.json"))
-	if json.Unmarshal(b, &m) != nil || len(m.Plugins) != 2 {
-		t.Fatalf("marketplace.json:\n%s", b)
-	}
-	if st := pluginState(f.home, "/opt/a/giraffe", langsTS); st != PluginCurrent {
-		t.Errorf("the LSP plugin's state = %v", st)
-	}
-	if st := e.dpPluginState(); st != PluginCurrent {
-		t.Errorf("the dp plugin's state = %v", st)
-	}
-}
-
-// TestInstall_TheDPPlugin_Declined: answering no writes the skill, as
-// before.
-func TestInstall_TheDPPlugin_Declined(t *testing.T) {
-	f := newFixture(t)
-	if c := Install(f.dpEnv("n\n"), Options{Agent: "claude", HasAgent: true}); c != 0 {
+	if c := Install(f.dpEnv(""), Options{Agent: "claude", HasAgent: true}); c != 0 {
 		t.Fatal(c, f.err.String())
 	}
 	if b, _ := os.ReadFile(f.file(".claude/skills/find-code/SKILL.md")); !bytes.Equal(b, skillText) {
 		t.Error("the skill was not written")
 	}
-	if exists(f.file(".claude/plugins")) {
-		t.Error("a declined plugin was written")
+	if exists(f.file(".claude/plugins")) || strings.Contains(f.out.String(), "[y/n]") {
+		t.Errorf("the plugin was written or asked about:\n%s", f.out.String())
+	}
+}
+
+// TestInstall_TheDPPlugin_ElsewhereNotWritten: --experimental dp for
+// another agent, or at local scope, writes no plugin and says why.
+func TestInstall_TheDPPlugin_ElsewhereNotWritten(t *testing.T) {
+	f := newFixture(t)
+	if c := Install(f.dpEnv(""), Options{Agent: "codex", HasAgent: true, Experimental: Experiments{DP: true}}); c != 0 {
+		t.Fatal(c, f.err.String())
+	}
+	if exists(f.file(".claude/plugins")) || !strings.Contains(f.out.String(), "experimental dp not written") {
+		t.Errorf("a plugin was written for codex, or nothing said:\n%s", f.out.String())
 	}
 }
 
@@ -132,7 +119,7 @@ func TestInstall_TheDPPlugin_TakesTheSkillsPlace(t *testing.T) {
 	if !exists(skill) {
 		t.Fatal("setup: no skill")
 	}
-	if c := Install(f.dpEnv("y\n"), Options{Agent: "claude", HasAgent: true}); c != 0 {
+	if c := Install(f.dpEnv(""), Options{Agent: "claude", HasAgent: true, Experimental: Experiments{DP: true}}); c != 0 {
 		t.Fatal(c, f.err.String())
 	}
 	if exists(skill) {
@@ -147,7 +134,7 @@ func TestInstall_TheDPPlugin_TakesTheSkillsPlace(t *testing.T) {
 	mine := g.file(".claude/skills/find-code/SKILL.md")
 	os.MkdirAll(filepath.Dir(mine), 0o755)
 	os.WriteFile(mine, skillText, 0o644)
-	if c := Install(g.dpEnv("y\n"), Options{Agent: "claude", HasAgent: true}); c != 0 {
+	if c := Install(g.dpEnv(""), Options{Agent: "claude", HasAgent: true, Experimental: Experiments{DP: true}}); c != 0 {
 		t.Fatal(c, g.err.String())
 	}
 	if !exists(mine) {
@@ -159,7 +146,7 @@ func TestInstall_TheDPPlugin_TakesTheSkillsPlace(t *testing.T) {
 // the plugin on update.
 func TestUpdate_RewritesTheDPPlugin(t *testing.T) {
 	f := newFixture(t)
-	if c := Install(f.dpEnv("y\n"), Options{Agent: "claude", HasAgent: true}); c != 0 {
+	if c := Install(f.dpEnv(""), Options{Agent: "claude", HasAgent: true, Experimental: Experiments{DP: true}}); c != 0 {
 		t.Fatal(c, f.err.String())
 	}
 	e := f.dpEnv("y\n")

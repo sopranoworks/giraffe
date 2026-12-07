@@ -280,39 +280,9 @@ func installMarketPlugin(home, name, version, description string, content map[st
 	return nil
 }
 
-// pluginOffered reports whether this install would offer the plugin: for
-// Claude Code, at the person's own (global) scope, with a command to run.
-func (env *Env) pluginOffered(o Options, agents []Agent) bool {
-	if env.LSPCommand == "" || o.HasPath || o.Local {
-		return false
-	}
-	if o.HasAgent {
-		return o.Agent == "claude"
-	}
-	_, ok := Find(agents, "claude")
-	return ok
-}
-
-// showPlugin prints what writing the plugin would do and reports whether
-// there is anything to write.
-func (env *Env) showPlugin() bool {
-	switch pluginState(env.Home, env.LSPCommand, env.LSPLanguages) {
-	case PluginCurrent:
-		env.printf("Claude Code already has giraffe's language server plugin (%s)\n", PluginKey)
-		return false
-	case PluginOther:
-		env.printf("giraffe will rewrite its language server plugin for Claude Code (%s) to run\n  %s lsp\n", PluginKey, env.LSPCommand)
-	default:
-		market, cache := pluginDirs(env.Home, env.LSPCommand, env.LSPLanguages)
-		known, installed, settings := pluginJSONFiles(env.Home)
-		env.printf("giraffe will add a language server plugin for Claude Code (%s): its LSP tool then asks\n  %s lsp\n", PluginKey, env.LSPCommand)
-		env.printf("writing\n  %s\n  %s\nand setting its one key in\n  %s\n  %s\n  %s (\"enabledPlugins\")\n  (nothing else in those files changes)\n",
-			market, cache, known, installed, settings)
-	}
-	return true
-}
-
 // writePluginAndRecord writes the plugin and records it in the list.
+// install no longer offers the plugin (giraffe lsp says why); this is
+// what an earlier giraffe wrote, kept so tests can set that up.
 func (env *Env) writePluginAndRecord() int {
 	if err := writePlugin(env.Home, env.LSPCommand, env.LSPLanguages); err != nil {
 		env.fail("the language server plugin was not written: %v", err)

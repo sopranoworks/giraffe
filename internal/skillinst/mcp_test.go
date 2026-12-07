@@ -7,24 +7,25 @@ import (
 	"testing"
 )
 
-// TestInstall_TheMCPServer_AskedOnItsOwn: with --agent
-// claude (the skill written unasked, as there is none) the MCP server is shown and asked about apart from the skill,
-// the hook and the plugin; answering yes to it alone sets its one key in
-// ~/.claude.json, keeps every other key there, and records it in the
-// list, where it is not counted as a skill. Update rewrites it for a new
+// TestInstall_TheMCPServer_WhenNamed: with --agent claude
+// --experimental mcp the server is shown and written without a question,
+// and nothing else experimental is: its one key is set in
+// ~/.claude.json, every other key there kept, and it is recorded in the
+// list as experimental, where it is not counted as a skill. Update rewrites it for a new
 // command and leaves out one the person took out.
-func TestInstall_TheMCPServer_AskedOnItsOwn(t *testing.T) {
+func TestInstall_TheMCPServer_WhenNamed(t *testing.T) {
 	f := newFixture(t)
 	cj := f.file(".claude.json")
 	os.WriteFile(cj, []byte(`{"numStartups": 3, "mcpServers": {"other": {"type": "stdio", "command": "x"}}, "projects": {"/r": {"allowedTools": []}}}`), 0o644)
-	e := f.pluginEnv("n\nn\ny\n") // add the hook? n — add the plugin? n — add the MCP server? y
+	e := f.pluginEnv("")
 	e.MCPCommand = "/opt/a/giraffe"
-	if c := Install(e, Options{Agent: "claude", HasAgent: true}); c != 0 {
+	if c := Install(e, Options{Agent: "claude", HasAgent: true, Experimental: Experiments{MCP: true}}); c != 0 {
 		t.Fatal(c, f.err.String())
 	}
 	out := f.out.String()
-	if !strings.Contains(out, "Add the MCP server?") || !strings.Contains(out, "plugin not written") {
-		t.Errorf("install did not ask about the MCP server on its own:\n%s", out)
+	if strings.Contains(out, "[y/n]") || !strings.Contains(out, "experimental: the MCP server has not been shown to be used") ||
+		strings.Contains(out, "hook") || exists(f.file(".claude/plugins")) {
+		t.Errorf("install asked, wrote more than the server, or did not say it is experimental:\n%s", out)
 	}
 	var c struct {
 		NumStartups int                        `json:"numStartups"`
@@ -47,7 +48,7 @@ func TestInstall_TheMCPServer_AskedOnItsOwn(t *testing.T) {
 	}
 	mcps := 0
 	for _, e := range Load(f.cfg).Entries {
-		if e.IsMCP() {
+		if e.IsMCP() && e.Experimental {
 			mcps++
 		}
 	}
