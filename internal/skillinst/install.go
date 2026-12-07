@@ -189,12 +189,14 @@ func Install(env *Env, o Options) int {
 			return 0
 		}
 		code := env.write(files, true)
+		env.noteOld(files)
 		if c := env.writeHooks(todo); c != 0 || bad {
 			code = 1
 		}
 		return code
 	}
 	code := env.write(files, true)
+	env.noteOld(files)
 	// With --agent the skill is written without a question unless one is
 	// already there; the hook goes into the person's own settings, so
 	// what it adds is shown and asked about every time.
@@ -252,8 +254,8 @@ func (env *Env) write(files []string, askExisting bool) int {
 	return code
 }
 
-// isGiraffeSkill reports whether b is a skill whose frontmatter says
-// name: giraffe.
+// isGiraffeSkill reports whether b is a skill whose frontmatter names
+// giraffe's skill: name: find-code, or the older name: giraffe.
 func isGiraffeSkill(b []byte) bool {
 	lines := strings.Split(string(bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n"))), "\n")
 	if len(lines) == 0 || strings.TrimSpace(lines[0]) != "---" {
@@ -265,10 +267,84 @@ func isGiraffeSkill(b []byte) bool {
 			return false
 		}
 		if k, v, ok := strings.Cut(l, ":"); ok && strings.TrimSpace(k) == "name" {
-			return strings.Trim(strings.TrimSpace(v), `"'`) == "giraffe"
+			n := strings.Trim(strings.TrimSpace(v), `"'`)
+			return n == SkillName || n == OldSkillName
 		}
 	}
 	return false
+}
+
+// renamed is where the skill at path goes under its new name, when path
+// is the old name's place at a built-in agent's destination —
+// <...>/.claude/skills/giraffe/SKILL.md or <...>/.agents/skills/giraffe/SKILL.md
+// A destination the person configured is theirs and
+// keeps its path.
+func renamed(path string) (string, bool) {
+	dir := filepath.Dir(path)
+	skills := filepath.Dir(dir)
+	if filepath.Base(path) != File || filepath.Base(dir) != OldSkillName || filepath.Base(skills) != "skills" {
+		return "", false
+	}
+	if a := filepath.Base(filepath.Dir(skills)); a != ".claude" && a != ".agents" {
+		return "", false
+	}
+	return filepath.Join(skills, SkillName, File), true
+}
+
+// retire removes the skill giraffe wrote under its old name at old, now
+// that it is at its new place, and old's directory when nothing else is
+// in it; the list loses old's entry.
+func (env *Env) retire(old string) {
+	if b, err := os.ReadFile(old); err == nil && isGiraffeSkill(b) {
+		if err := os.Remove(old); err != nil {
+			env.fail("remove %s failed: %v", old, err)
+			return
+		}
+		os.Remove(filepath.Dir(old)) // only when empty
+		env.printf("removed %s (the skill is %s now)\n", old, SkillName)
+	}
+	list := Load(env.CfgDir)
+	list.Drop(old)
+	if err := list.Save(); err != nil {
+		env.fail("the install list could not be written: %v", err)
+	}
+}
+
+// moveRenamed writes the skill at the new place of each file that is at
+// its old name's place, and retires the old file once the new one is
+// written; the other files are written where they are.
+func (env *Env) moveRenamed(files []string) int {
+	var targets []string
+	moves := map[string]string{}
+	for _, f := range files {
+		if n, ok := renamed(f); ok {
+			moves[n] = f
+			f = n
+		}
+		targets = append(targets, f)
+	}
+	code := env.write(targets, false)
+	for n, old := range moves {
+		if b, err := os.ReadFile(n); err == nil && bytes.Equal(b, env.Skill) {
+			env.retire(old)
+		}
+	}
+	return code
+}
+
+// noteOld says, for each file written, that the skill under its old name
+// is still beside it, if it is: install writes the new name only, and
+// leaves replacing the old one to update.
+func (env *Env) noteOld(files []string) {
+	for _, f := range files {
+		old := filepath.Join(filepath.Dir(filepath.Dir(f)), OldSkillName, File)
+		if _, ok := renamed(old); !ok {
+			continue
+		}
+		if b, err := os.ReadFile(old); err == nil && isGiraffeSkill(b) {
+			env.printf("the skill under its old name is still at %s; giraffe update replaces it\n", old)
+		}
+	}
 }
 
 // strays are the giraffe skills in an agent's own global and local
@@ -286,13 +362,17 @@ func (env *Env) strays(agents []Agent, list *List, repo string) []string {
 			if err != nil {
 				continue
 			}
-			p := filepath.Join(d, File)
-			if seen[p] || list.Has(p) {
-				continue
-			}
-			seen[p] = true
-			if b, err := os.ReadFile(p); err == nil && isGiraffeSkill(b) {
-				out = append(out, p)
+			for i, p := range []string{filepath.Join(d, File), filepath.Join(filepath.Dir(d), OldSkillName, File)} {
+				if seen[p] || list.Has(p) {
+					continue
+				}
+				seen[p] = true
+				if _, ok := renamed(p); i == 1 && !ok {
+					continue // the old name's place counts only at a built-in destination
+				}
+				if b, err := os.ReadFile(p); err == nil && isGiraffeSkill(b) {
+					out = append(out, p)
+				}
 			}
 		}
 	}
@@ -347,10 +427,14 @@ func Update(env *Env) int {
 	}
 	var plain, hand []string
 	for _, e := range skills {
+		shown := e.Path
+		if n, ok := renamed(e.Path); ok {
+			shown = e.Path + " -> " + n
+		}
 		if st := StateOf(e, env.Skill); st == Hand {
-			hand = append(hand, e.Path)
+			hand = append(hand, shown)
 		} else {
-			plain = append(plain, e.Path+" ("+st.String()+")")
+			plain = append(plain, shown+" ("+st.String()+")")
 		}
 	}
 	if len(skills) > 0 || len(hookTodo) > 0 {
@@ -377,7 +461,7 @@ func Update(env *Env) int {
 				files = append(files, e.Path)
 			}
 			if len(files) > 0 {
-				if c := env.write(files, false); c != 0 {
+				if c := env.moveRenamed(files); c != 0 {
 					code = c
 				}
 			}
@@ -399,11 +483,14 @@ func Update(env *Env) int {
 	if len(stray) > 0 || len(strayHooks) > 0 {
 		env.printf("a giraffe skill or hook the install list does not have:\n")
 		for _, p := range append(append([]string{}, stray...), strayHooks...) {
+			if n, ok := renamed(p); ok {
+				p += " -> " + n
+			}
 			env.printf("  %s\n", p)
 		}
 		if env.ask("Take them into the list and update them?") {
 			if len(stray) > 0 {
-				if c := env.write(stray, false); c != 0 {
+				if c := env.moveRenamed(stray); c != 0 {
 					code = c
 				}
 			}

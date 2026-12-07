@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-var skillText = []byte("---\nname: giraffe\ndescription: d\n---\nbody\n")
+var skillText = []byte("---\nname: find-code\ndescription: d\n---\nbody\n")
 
 type fixture struct {
 	t    *testing.T
@@ -92,7 +92,7 @@ func TestInstall_WritesRecordsAndNeverInstructionFiles(t *testing.T) {
 	if c := Install(f.env("", skillText), Options{HasAgent: true, Agent: "claude"}); c != 0 {
 		t.Fatal(c, f.err.String())
 	}
-	if b, _ := os.ReadFile(f.file(".claude/skills/giraffe/SKILL.md")); !bytes.Equal(b, skillText) {
+	if b, _ := os.ReadFile(f.file(".claude/skills/find-code/SKILL.md")); !bytes.Equal(b, skillText) {
 		t.Fatal("not written")
 	}
 	// Again to the same place, confirmed: one entry, rewritten.
@@ -114,7 +114,7 @@ func TestInstall_WritesRecordsAndNeverInstructionFiles(t *testing.T) {
 	}
 	// Local, every agent, y.
 	Install(f.env("y\n", skillText), Options{Local: true})
-	for _, p := range []string{".claude/skills/giraffe/SKILL.md", ".agents/skills/giraffe/SKILL.md"} {
+	for _, p := range []string{".claude/skills/find-code/SKILL.md", ".agents/skills/find-code/SKILL.md"} {
 		if _, err := os.Stat(filepath.Join(f.repo, p)); err != nil {
 			t.Errorf("%s: %v", p, err)
 		}
@@ -129,7 +129,7 @@ func TestInstall_WritesRecordsAndNeverInstructionFiles(t *testing.T) {
 
 func TestStates_AndDropOfMissing(t *testing.T) {
 	f := newFixture(t)
-	old := []byte("---\nname: giraffe\n---\nolder\n")
+	old := []byte("---\nname: find-code\n---\nolder\n")
 	Install(f.env("", old), Options{HasAgent: true, Agent: "claude"})
 	Install(f.env("", old), Options{HasAgent: true, Agent: "codex"})
 	Install(f.env("", skillText), Options{HasPath: true, Path: filepath.Join(f.repo, "p")})
@@ -143,7 +143,7 @@ func TestStates_AndDropOfMissing(t *testing.T) {
 	if n := NotCurrent(f.cfg, skillText); n != 2 {
 		t.Fatalf("NotCurrent = %d", n)
 	}
-	os.WriteFile(f.file(".claude/skills/giraffe/SKILL.md"), []byte("mine"), 0o644)
+	os.WriteFile(f.file(".claude/skills/find-code/SKILL.md"), []byte("mine"), 0o644)
 	var hand int
 	for _, e := range Load(f.cfg).Entries {
 		if StateOf(e, skillText) == Hand {
@@ -153,32 +153,32 @@ func TestStates_AndDropOfMissing(t *testing.T) {
 	if hand != 1 {
 		t.Fatalf("hand = %d", hand)
 	}
-	os.Remove(f.file(".agents/skills/giraffe/SKILL.md"))
+	os.Remove(f.file(".agents/skills/find-code/SKILL.md"))
 	if n := len(Load(f.cfg).Entries); n != 2 {
 		t.Fatalf("a deleted file's entry was not dropped: %d", n)
 	}
 	// Dropped for good: update does not recreate it.
 	Update(f.env("y\n", skillText))
-	if _, err := os.Stat(f.file(".agents/skills/giraffe/SKILL.md")); err == nil {
+	if _, err := os.Stat(f.file(".agents/skills/find-code/SKILL.md")); err == nil {
 		t.Fatal("update recreated a deleted skill")
 	}
 }
 
 func TestUpdate(t *testing.T) {
 	f := newFixture(t)
-	old := []byte("---\nname: giraffe\n---\nolder\n")
+	old := []byte("---\nname: find-code\n---\nolder\n")
 	Install(f.env("", old), Options{HasAgent: true, Agent: "claude"})
-	os.WriteFile(f.file(".claude/skills/giraffe/SKILL.md"), []byte("---\nname: giraffe\n---\nmine\n"), 0o644)
+	os.WriteFile(f.file(".claude/skills/find-code/SKILL.md"), []byte("---\nname: find-code\n---\nmine\n"), 0o644)
 	// Hand-changed: listed apart, kept on n.
 	Update(f.env("n\nn\n", skillText))
 	if !strings.Contains(f.out.String(), "changed by hand") {
 		t.Fatalf("out = %q", f.out.String())
 	}
-	if b, _ := os.ReadFile(f.file(".claude/skills/giraffe/SKILL.md")); !strings.Contains(string(b), "mine") {
+	if b, _ := os.ReadFile(f.file(".claude/skills/find-code/SKILL.md")); !strings.Contains(string(b), "mine") {
 		t.Fatal("overwritten without a y")
 	}
 	Update(f.env("y\n", skillText))
-	if b, _ := os.ReadFile(f.file(".claude/skills/giraffe/SKILL.md")); !bytes.Equal(b, skillText) {
+	if b, _ := os.ReadFile(f.file(".claude/skills/find-code/SKILL.md")); !bytes.Equal(b, skillText) {
 		t.Fatal("not updated on y")
 	}
 	if n := NotCurrent(f.cfg, skillText); n != 0 {
@@ -188,18 +188,18 @@ func TestUpdate(t *testing.T) {
 
 func TestUpdate_FindsAHandPlacedSkill_AndAnEmptyListInstalls(t *testing.T) {
 	f := newFixture(t)
-	os.MkdirAll(f.file(".agents/skills/giraffe"), 0o755)
-	os.WriteFile(f.file(".agents/skills/giraffe/SKILL.md"), []byte("---\nname: giraffe\n---\nhand\n"), 0o644)
-	os.MkdirAll(f.file(".claude/skills/giraffe"), 0o755)
-	os.WriteFile(f.file(".claude/skills/giraffe/SKILL.md"), []byte("---\nname: other\n---\nnot ours\n"), 0o644)
+	os.MkdirAll(f.file(".agents/skills/find-code"), 0o755)
+	os.WriteFile(f.file(".agents/skills/find-code/SKILL.md"), []byte("---\nname: find-code\n---\nhand\n"), 0o644)
+	os.MkdirAll(f.file(".claude/skills/find-code"), 0o755)
+	os.WriteFile(f.file(".claude/skills/find-code/SKILL.md"), []byte("---\nname: other\n---\nnot ours\n"), 0o644)
 	Update(f.env("y\n", skillText))
-	if !strings.Contains(f.out.String(), ".agents/skills/giraffe/SKILL.md") || strings.Contains(f.out.String(), ".claude/skills/giraffe/SKILL.md") {
+	if !strings.Contains(f.out.String(), ".agents/skills/find-code/SKILL.md") || strings.Contains(f.out.String(), ".claude/skills/find-code/SKILL.md") {
 		t.Fatalf("out = %q", f.out.String())
 	}
-	if e := Load(f.cfg).Entries; len(e) != 1 || !strings.HasSuffix(e[0].Path, ".agents/skills/giraffe/SKILL.md") {
+	if e := Load(f.cfg).Entries; len(e) != 1 || !strings.HasSuffix(e[0].Path, ".agents/skills/find-code/SKILL.md") {
 		t.Fatalf("entries = %v", e)
 	}
-	if b, _ := os.ReadFile(f.file(".claude/skills/giraffe/SKILL.md")); strings.Contains(string(b), "name: giraffe") {
+	if b, _ := os.ReadFile(f.file(".claude/skills/find-code/SKILL.md")); strings.Contains(string(b), "name: find-code") {
 		t.Fatal("a skill that is not giraffe's was touched")
 	}
 	// Empty list, nothing found: behaves as install with no options.
@@ -207,5 +207,68 @@ func TestUpdate_FindsAHandPlacedSkill_AndAnEmptyListInstalls(t *testing.T) {
 	Update(g.env("y\n", skillText))
 	if !strings.Contains(g.out.String(), "giraffe will write its skill to") || len(Load(g.cfg).Entries) != 2 {
 		t.Fatalf("out = %q entries = %v", g.out.String(), Load(g.cfg).Entries)
+	}
+}
+
+// TestUpdate_ReplacesTheOldNamedSkill: a skill giraffe
+// wrote under its old name, giraffe, at a built-in agent's destination —
+// in the list or placed by hand — is replaced by the skill under its new
+// name, find-code: the new one is written beside it, the old one and its
+// directory go, and the list holds the new path only. A skill at a
+// destination the person configured keeps its path; install writes the
+// new name and says the old one is still there.
+func TestUpdate_ReplacesTheOldNamedSkill(t *testing.T) {
+	f := newFixture(t)
+	old := []byte("---\nname: giraffe\ndescription: d\n---\nolder\n")
+	oldClaude := f.file(".claude/skills/giraffe/SKILL.md")
+	os.MkdirAll(filepath.Dir(oldClaude), 0o755)
+	os.WriteFile(oldClaude, old, 0o644)
+	list := Load(f.cfg)
+	list.Set(oldClaude, old)
+	list.Save()
+	oldCodex := f.file(".agents/skills/giraffe/SKILL.md") // by hand, not in the list
+	os.MkdirAll(filepath.Dir(oldCodex), 0o755)
+	os.WriteFile(oldCodex, old, 0o644)
+
+	// Install writes the new name only, and says the old one is there.
+	if c := Install(f.env("", skillText), Options{HasAgent: true, Agent: "claude"}); c != 0 {
+		t.Fatal(c, f.err.String())
+	}
+	if !strings.Contains(f.out.String(), "still at "+oldClaude) {
+		t.Fatalf("install did not mention the old skill:\n%s", f.out.String())
+	}
+	if _, err := os.Stat(oldClaude); err != nil {
+		t.Fatal("install removed the old skill")
+	}
+
+	if c := Update(f.env("y\ny\n", skillText)); c != 0 {
+		t.Fatal(c, f.err.String())
+	}
+	if !strings.Contains(f.out.String(), oldClaude+" -> "+f.file(".claude/skills/find-code/SKILL.md")) {
+		t.Fatalf("update did not show the move:\n%s", f.out.String())
+	}
+	for _, p := range []string{oldClaude, oldCodex} {
+		if _, err := os.Stat(filepath.Dir(p)); err == nil {
+			t.Errorf("%s is still there", filepath.Dir(p))
+		}
+	}
+	var paths []string
+	for _, e := range Load(f.cfg).Entries {
+		paths = append(paths, e.Path)
+		if b, _ := os.ReadFile(e.Path); !bytes.Equal(b, skillText) {
+			t.Errorf("%s is not the new skill", e.Path)
+		}
+	}
+	if strings.Join(paths, " ") != f.file(".agents/skills/find-code/SKILL.md")+" "+f.file(".claude/skills/find-code/SKILL.md") {
+		t.Fatalf("entries = %v", paths)
+	}
+
+	// A configured destination named giraffe is the person's: kept.
+	g := newFixture(t)
+	os.WriteFile(filepath.Join(g.cfg, "agents"), []byte("cursor ~/.cursor/skills/giraffe .cursor/skills/giraffe\n"), 0o644)
+	Install(g.env("", old), Options{HasAgent: true, Agent: "cursor"})
+	Update(g.env("y\n", skillText))
+	if b, _ := os.ReadFile(g.file(".cursor/skills/giraffe/SKILL.md")); !bytes.Equal(b, skillText) {
+		t.Fatalf("the configured destination was not updated in place: %q", b)
 	}
 }

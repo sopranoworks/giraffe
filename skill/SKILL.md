@@ -1,55 +1,44 @@
 ---
-name: giraffe
-description: An index of this repository's declarations, doc comments, paths and call sites — for any question about where something is or whether it exists: which file handles X, where Y is defined, what calls Z, is there a W feature. Just run `giraffe find <words>` in Bash (no need to load this skill first), with every word you would try in the one call — `giraffe find <word> <word> <word>`: it returns the matching declarations and files with exact line ranges, and a function's call sites. It answers each such lookup, not only the first: the next name you are after — a function a result mentions, what calls it, where a value is sent — is another `giraffe find`. A word no name, doc comment or path contains is looked for in the text of the files too — string literals, local variables, anything inside a body — and the answer names where it is, or says it is nowhere: a word reported nowhere is in no name, doc comment, path or source file of the whole repository. Use it before find, ls, grep or starting an Explore agent, and in any subagent exploring the code. `giraffe --query project:<name> find <words>`.
+name: find-code
+description: Finds code in this repository and answers in the same step — where something is defined, what calls a function or uses a value, what implements an interface, which file handles something, whether a feature or name exists at all. Use it every time you are about to look for code, before grep, find, ls or an Explore agent, and again for each next thing you look for.
+when_to_use: Asked as "where is X defined", "find X", "what calls X", "who uses X", "what implements X", "is there an X", "which file handles X", "how does X work, show me the code"; and as the first step of a change or a fix ("change how X is limited", "fix X", "add X to Y") when X has to be found before it can be changed.
+argument-hint: <words to find>
+allowed-tools: Bash(giraffe *)
 ---
 
-# giraffe
+# find-code
 
-`giraffe` is an index of this repository. Run it through Bash:
+Every time you need to find code in this repository — where a name is
+defined, what calls it, what implements it, whether something exists —
+ask this skill with the words to find (`/find-code <words>`), or run
+`giraffe find <words>` in Bash. Do it for every such lookup in the task,
+not only the first: the next name a result leads you to is another
+`giraffe find`. Keep grep for text in a file you already know, for logs
+and for test output.
 
-    giraffe find <words>     e.g.  giraffe find <word>      giraffe find <word> <word>
-    giraffe prepare          builds or refreshes the index; a search does it itself when needed
+What to ask, by what you are after — put every word you would try into
+the one call:
 
-Options go before `find` (`giraffe --page 2 find <words>`); every
-argument after `find` is a word, as typed. Several words first list the
-entries that carry two or more of them (more, and rarer, words first;
-with how many entries each word matches), then answer each word.
+- where X is defined, or whether X exists: `giraffe find X`, or
+  `giraffe find X Y Z` for several words at once
+- what calls a function X, or where a value X is read or set:
+  `giraffe find X` — a function's result lists its `callers:`
+  (file:line in the calling declaration), a variable's or constant's its
+  `uses:`
+- what implements an interface X: `giraffe find X`, then
+  `giraffe find <its method names>` — every type that declares those
+  methods is listed
+- what a function's body goes on to call: the `calls:` under its result
+- which declarations call X: `giraffe --query calls:X find`
+- the next page of the same answer: `giraffe --page 2 find <the same words>`
 
-When a word of the call names a directory the results lie in (a
-segment of its path contains the word), that directory's own block
-follows on the same page (`## results: 'in pkg/x'`), as `--query
-path:pkg/x` would list it, so there is no need to narrow to it in a
-second call.
+Each result is one line, `name:<name> kind:<kind> path:<path> line:<A>-<B>`,
+with its source line under it. `line:A-B` is the declaration's whole
+extent: read exactly that (`sed -n 'A,Bp' <path>`, or Read with that
+offset and limit), not the whole file. `none:` means no name, doc comment
+or path holds the word; `text:` under it says where the word occurs in
+the files' text, or that it occurs in none of them.
 
-Test files are indexed too; a result from one carries `test:true`.
+The answer for the words this skill was asked with:
 
-Each result is one line:
-
-    name:<name> kind:<kind> path:<path> line:<A>-<B>
-
-`line:A-B` is the declaration's whole extent — read exactly that with
-`sed -n 'A,Bp' <path>` (or Read with that offset and limit) instead of
-opening the whole file. Under each result: its source line and the line
-of its doc comment the words are on (else its first), usually enough to
-judge it without opening it. A function or method also carries
-`callers:` — the call sites that are its own (in its directory, or
-qualified by its type or package; every site when the name is declared
-once), one site a line as `file:line in Declaration: the call's own
-line`, up to five and a count of the rest; sites of the same name under
-other declarations are only counted; a call from a test file comes
-after the code's. A variable or constant carries `uses:` the same way —
-where its value is checked, read or set; a field's or a type's uses are
-not listed. A function or method also carries `calls:` — the
-declarations its body calls that the index can place, each as the
-result line that finds it (`name:X path:P line:A-B`), up to five and a
-count of the rest: the next step of a thread, before the body is
-opened. `--query calls:X` narrows to the declarations whose body calls
-X. A result named exactly one of the words also prints its text, under
-## source.
-
-An answer with no results says `none:` — no name, doc comment or path in
-the index contains the word — and under it `text:`, where the word
-occurs in the text of the indexed files (first site of each file), or
-that it occurs in none of them.
-
-Ask for the next page of the same answer with `giraffe --page 2 find <the same words>`.
+!`giraffe find "$ARGUMENTS" 2>&1 | grep -v '^usage: giraffe ' || echo '(no words were given)'`

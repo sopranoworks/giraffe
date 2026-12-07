@@ -22,7 +22,7 @@ const (
 )
 
 // Agent is a coding agent that reads skills. Global and Local are the
-// directories that hold its giraffe skill's SKILL.md: Global as the
+// directories that hold giraffe's skill's SKILL.md: Global as the
 // person's home sees it ("~/" is the home directory), Local relative to
 // the repository root.
 type Agent struct {
@@ -37,6 +37,16 @@ type Agent struct {
 	HookLocal  string
 }
 
+// SkillName is the skill's name: its frontmatter name, the directory it
+// is installed in and, for Claude Code, its slash command — /find-code
+// <words>. The binary stays giraffe.
+const SkillName = "find-code"
+
+// OldSkillName is the name the skill had before SkillName. giraffe
+// update replaces a skill of that name, at a built-in agent's
+// destination, with the skill under SkillName.
+const OldSkillName = "giraffe"
+
 // Builtin is the agents giraffe knows without being told: claude and
 // codex, nothing else. Claude Code reads ~/.claude/skills/<name>/ and
 // <repository>/.claude/skills/<name>/. Codex reads
@@ -45,9 +55,9 @@ type Agent struct {
 // formerly developers.openai.com/codex/skills).
 func Builtin() []Agent {
 	return []Agent{
-		{Name: "claude", Global: "~/.claude/skills/giraffe", Local: ".claude/skills/giraffe",
+		{Name: "claude", Global: "~/.claude/skills/" + SkillName, Local: ".claude/skills/" + SkillName,
 			HookGlobal: "~/.claude/settings.json", HookLocal: ".claude/settings.json"},
-		{Name: "codex", Global: "~/.agents/skills/giraffe", Local: ".agents/skills/giraffe",
+		{Name: "codex", Global: "~/.agents/skills/" + SkillName, Local: ".agents/skills/" + SkillName,
 			HookGlobal: "~/.codex/hooks.json", HookLocal: ".codex/hooks.json"},
 	}
 }
@@ -62,7 +72,7 @@ func Builtin() []Agent {
 // is wrapped in double quotes; # starts a comment:
 //
 //	# name    global destination         local destination (from the repository root)
-//	cursor    ~/.cursor/skills/giraffe   .cursor/skills/giraffe
+//	cursor    ~/.cursor/skills/find-code   .cursor/skills/find-code
 //
 // A missing file is no configured agents.
 func Agents(cfgDir string) ([]Agent, error) {

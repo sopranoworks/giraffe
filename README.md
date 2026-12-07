@@ -28,7 +28,7 @@ This needs a Go toolchain and a C compiler: giraffe reads TypeScript with tree-s
 
 ## Install the skill
 
-Agents learn about giraffe from its skill, so the skill has to be installed. The skill is built into the `giraffe` binary.
+Agents learn about giraffe from its skill, so the skill has to be installed. The skill is built into the `giraffe` binary. It is called `find-code`: in Claude Code, invoking it with the words to find — `/find-code <words>`, or the agent's own Skill call — runs `giraffe find` on them and hands back the answer with the skill's guidance in the same step. Codex shows the guidance; the agent then runs `giraffe find` itself.
 
     giraffe install                      every agent below, global; lists where it will write and asks y/n
     giraffe install --agent claude       one agent
@@ -39,16 +39,16 @@ Agents learn about giraffe from its skill, so the skill has to be installed. The
 
 With no `--agent` and no `--path`, `giraffe install` writes for every agent, after listing the files it will write and asking y/n. If a skill is already at a destination, giraffe shows it and asks before overwriting. `--global` and `--local` conflict with each other, and neither goes with `--path`; `--path` does not go with `--agent`.
 
-Built-in agents, and where the skill goes (the file is always `SKILL.md` in a directory called `giraffe`):
+Built-in agents, and where the skill goes (the file is always `SKILL.md` in a directory called `find-code`):
 
 | `--agent` | `--global` (default) | `--local` |
 |---|---|---|
-| `claude` | `~/.claude/skills/giraffe/SKILL.md` | `<repository root>/.claude/skills/giraffe/SKILL.md` |
-| `codex` | `~/.agents/skills/giraffe/SKILL.md` | `<repository root>/.agents/skills/giraffe/SKILL.md` |
+| `claude` | `~/.claude/skills/find-code/SKILL.md` | `<repository root>/.claude/skills/find-code/SKILL.md` |
+| `codex` | `~/.agents/skills/find-code/SKILL.md` | `<repository root>/.agents/skills/find-code/SKILL.md` |
 
 Codex's destinations are from its documentation of skills (<https://developers.openai.com/codex/skills>): `$HOME/.agents/skills` for a user, `$REPO_ROOT/.agents/skills` for a repository.
 
-giraffe keeps a list of what it installed, with a content hash of each file, in `~/.config/giraffe/installs.json`. `giraffe update` drops entries whose file is gone (a deleted skill is never recreated), lists what it will rewrite and the files you changed by hand separately, and asks once. It also looks in every agent's destinations for a giraffe skill that is not on the list and offers to add it. `giraffe`, `giraffe --help` and `giraffe prepare` say in one line when an installed skill is out of date.
+giraffe keeps a list of what it installed, with a content hash of each file, in `~/.config/giraffe/installs.json`. `giraffe update` drops entries whose file is gone (a deleted skill is never recreated), lists what it will rewrite and the files you changed by hand separately, and asks once. It also looks in every agent's destinations for a giraffe skill that is not on the list and offers to add it. The skill was called `giraffe`, in a directory of that name, before it was `find-code`: `giraffe update` writes the `find-code` skill beside such a skill at a built-in agent's destination and removes the old one (`giraffe install` writes the new name only, and says the old one is still there). A destination you configured keeps its path. `giraffe`, `giraffe --help` and `giraffe prepare` say in one line when an installed skill is out of date.
 
 giraffe never writes `AGENTS.md`, `CLAUDE.md` or any other instruction file of yours.
 
@@ -56,8 +56,8 @@ giraffe never writes `AGENTS.md`, `CLAUDE.md` or any other instruction file of y
 
 Add an agent in `~/.config/giraffe/agents` (`$XDG_CONFIG_HOME/giraffe/agents` if that variable is set). One agent per line: a name, the directory that receives `SKILL.md` for a global install, and the same for a local install, relative to the repository root. Put a path with spaces in double quotes; `#` starts a comment.
 
-    # name     global                      local
-    myagent    ~/.myagent/skills/giraffe   .myagent/skills/giraffe
+    # name     global                        local
+    myagent    ~/.myagent/skills/find-code   .myagent/skills/find-code
 
 Then `giraffe install --agent myagent` works, and `giraffe install` with no options includes it. A configured agent named `claude` or `codex` replaces that built-in's destinations.
 
