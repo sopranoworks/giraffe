@@ -4,53 +4,101 @@
 
 giraffe is a code search tool for coding agents. In a large codebase it points an agent at the files and declarations it needs, so the agent spends fewer tokens and fewer round trips finding them. It is a search, not a duplicate checker: the agent asks `giraffe find <words>` and gets back matching declarations and files with exact line ranges, and a function's call sites.
 
-## Status at v0.1.0
+## Status
 
 Implemented:
 
 - `giraffe find <words>` over declaration names, doc comments, paths and call sites, tests included. A word that no name, doc comment or path contains is looked up in the text of the files, and the answer says where it is, or that it is nowhere.
-- `--query` to narrow a search by attribute (`path:`, `project:`, `callers:`, `calls:` and others that result lines print), and `--page` for the next page.
+- `--query` to narrow a search by attribute (`path:`, `project:`, `callers:`, `calls:` and others that result lines print), `--page` for the next page, and `--stdin` to read search words from standard input as well.
 - `giraffe prepare` to build or refresh the index; a search builds or refreshes it by itself when needed. A refresh re-reads only what changed.
+- `giraffe map`, a short map of the repository, which a session-start hook gives the agent when a session starts.
+- `giraffe dump`, every declaration, call, use and implementation of the work tree or of a git revision, written to a tab-separated file.
 - Repositories made of several Go modules, and extra roots listed in `.giraffe/roots`.
-- `giraffe install` and `giraffe update`, which put giraffe's skill where coding agents read it.
+- `giraffe install`, `giraffe update` and `giraffe uninstall`, which put giraffe's skills and a session-start hook where coding agents read them, and for Claude Code two plugins and an MCP server, and take them out again.
+- `giraffe lsp`, a language server, and `giraffe mcp`, an MCP server, both answering from the index.
 - A local usage log (off with one setting).
 
-**Go and TypeScript are the languages with a declaration extractor** (TypeScript: `.ts`, `.mts`, `.cts`, `.d.ts` and `.tsx`). Files in any other language are indexed as files only: a search can find them by path and by the text in them, but giraffe does not read their declarations.
+**Go, TypeScript and Scala are the languages with a declaration extractor.** Go is read with Go's own `go/parser`; TypeScript (`.ts`, `.mts`, `.cts`, `.d.ts` and `.tsx`) and Scala (`.scala` and `.sc`) are read with tree-sitter. Files in any other language are indexed as files only: a search can find them by path and by the text in them, but giraffe does not read their declarations.
+
+`giraffe --help` lists the commands:
+
+      giraffe find <word>...           entries whose name, doc or path
+                                       has <word>, closest first;
+                                       several: two or more first
+      giraffe --query 'attr:value ...' find <word>...  the same, narrowed
+      giraffe --query 'attr:value ...' find  browse a place, in file order
+      giraffe --page N find <word>...  the next page
+      giraffe --stdin find  words from stdin too
+      giraffe prepare  build or refresh the index
+      giraffe map  a map of this repository
+      giraffe dump  all facts to a file; dump --help
+      giraffe install | update  put this skill where agents read it
+      giraffe --help  this text
+
+`giraffe uninstall`, `giraffe lsp` and `giraffe mcp` are not in that list; they are described below.
 
 ## Install
 
     go install github.com/sopranoworks/giraffe/cmd/giraffe@latest
 
-This needs a Go toolchain and a C compiler: giraffe reads TypeScript with tree-sitter, which cgo compiles from C. The binary lands in `$(go env GOPATH)/bin`, which should be on your `PATH`.
+This needs a Go toolchain and a C compiler: giraffe reads TypeScript and Scala with tree-sitter, which cgo compiles from C. The binary lands in `$(go env GOPATH)/bin`, which should be on your `PATH`.
 
 - **Linux:** gcc or clang on the `PATH` (on Debian and Ubuntu, `sudo apt install build-essential`). cgo is on by default when a compiler is found; if `CGO_ENABLED=0` is set in your environment, unset it.
 - **macOS:** the Xcode Command Line Tools (`xcode-select --install`), which provide clang.
 
 ## Install the skill
 
-Agents learn about giraffe from its skill, so the skill has to be installed. The skill is built into the `giraffe` binary. It is called `find-code`: in Claude Code, invoking it with the words to find — `/find-code <words>`, or the agent's own Skill call — runs `giraffe find` on them and hands back the answer with the skill's guidance in the same step. Codex shows the guidance; the agent then runs `giraffe find` itself.
+Agents learn about giraffe from its skills, so the skills have to be installed. They are built into the `giraffe` binary. The first is called `find-code`: in Claude Code, invoking it with the words to find — `/find-code <words>`, or the agent's own Skill call — runs `giraffe find` on them and hands back the answer with the skill's guidance in the same step. Codex shows the guidance; the agent then runs `giraffe find` itself. The second is called `list-declarations`: it tells the agent when to run `giraffe dump` and how to read and compare its file.
 
-    giraffe install                      every agent below, global; lists where it will write and asks y/n
+    giraffe install                      every agent below, global; lists what it will write and asks y/n
     giraffe install --agent claude       one agent
     giraffe install --local              for this repository only (the repository root, from git)
     giraffe install --global             for every repository (the default)
     giraffe install --path <dir>         write <dir>/SKILL.md, for an agent not listed
-    giraffe update                       refresh the skill wherever giraffe installed it
+    giraffe update                       refresh what giraffe installed, wherever it installed it
+    giraffe uninstall                    take out what giraffe installed
 
-With no `--agent` and no `--path`, `giraffe install` writes for every agent, after listing the files it will write and asking y/n. If a skill is already at a destination, giraffe shows it and asks before overwriting. `--global` and `--local` conflict with each other, and neither goes with `--path`; `--path` does not go with `--agent`.
+With no `--agent` and no `--path`, `giraffe install` writes for every agent, after listing what it will write and asking y/n. If a skill is already at a destination, giraffe shows it and asks before overwriting. `--global` and `--local` conflict with each other, and neither goes with `--path`; `--path` does not go with `--agent`.
 
-Built-in agents, and where the skill goes (the file is always `SKILL.md` in a directory called `find-code`):
+Built-in agents, and where the `find-code` skill goes (the file is always `SKILL.md` in a directory called `find-code`):
 
 | `--agent` | `--global` (default) | `--local` |
 |---|---|---|
 | `claude` | `~/.claude/skills/find-code/SKILL.md` | `<repository root>/.claude/skills/find-code/SKILL.md` |
 | `codex` | `~/.agents/skills/find-code/SKILL.md` | `<repository root>/.agents/skills/find-code/SKILL.md` |
 
-Codex's destinations are from its documentation of skills (<https://developers.openai.com/codex/skills>): `$HOME/.agents/skills` for a user, `$REPO_ROOT/.agents/skills` for a repository.
+Codex's destinations are from its documentation of skills (<https://learn.chatgpt.com/docs/build-skills>, formerly <https://developers.openai.com/codex/skills>): `$HOME/.agents/skills` for a user, `$REPO_ROOT/.agents/skills` for a repository.
 
-giraffe keeps a list of what it installed, with a content hash of each file, in `~/.config/giraffe/installs.json`. `giraffe update` drops entries whose file is gone (a deleted skill is never recreated), lists what it will rewrite and the files you changed by hand separately, and asks once. It also looks in every agent's destinations for a giraffe skill that is not on the list and offers to add it. The skill was called `giraffe`, in a directory of that name, before it was `find-code`: `giraffe update` writes the `find-code` skill beside such a skill at a built-in agent's destination and removes the old one (`giraffe install` writes the new name only, and says the old one is still there). A destination you configured keeps its path. `giraffe`, `giraffe --help` and `giraffe prepare` say in one line when an installed skill is out of date.
+The `list-declarations` skill is written beside `find-code`, in a directory of its own under the same parent: `~/.claude/skills/list-declarations/SKILL.md` beside `~/.claude/skills/find-code/SKILL.md`, and so on for each row. It is written wherever `find-code` is written into an agent's skills directory, and not for `--path`. `giraffe update` rewrites it when it rewrites `find-code`.
+
+For Claude Code at the global scope, the `/dp:go` plugin (below) takes `find-code`'s place: `giraffe install` does not write `~/.claude/skills/find-code/SKILL.md`, nor `list-declarations` beside it, and removes a `find-code` skill there that giraffe wrote earlier. With `--agent claude`, giraffe asks about the plugin first; answer n and the skill is written instead.
+
+giraffe keeps a list of what it installed, with a content hash of each file, in `~/.config/giraffe/installs.json`. `giraffe update` drops entries whose file is gone (a deleted skill is never recreated), lists what it will rewrite and the files you changed by hand separately, and asks once. It also looks in every agent's destinations for a giraffe skill or hook that is not on the list and offers to add it. The skill was called `giraffe`, in a directory of that name, before it was `find-code`: `giraffe update` writes the `find-code` skill beside such a skill at a built-in agent's destination and removes the old one (`giraffe install` writes the new name only, and says the old one is still there). A destination you configured keeps its path. `giraffe`, `giraffe --help` and `giraffe prepare` say in one line when an installed skill is out of date.
 
 giraffe never writes `AGENTS.md`, `CLAUDE.md` or any other instruction file of yours.
+
+### What install adds besides the skills
+
+The hook, the plugins and the MCP server go into files that are yours and the agent's. giraffe sets its one key or entry in each, shows what it will add before it writes, and changes nothing else in those files.
+
+- **A session-start hook** that runs `giraffe map` when a session starts, is resumed or cleared, and after the conversation is compacted, so the map reaches the agent's context. It is added under `"hooks"."SessionStart"` in `~/.claude/settings.json` for Claude Code and `~/.codex/hooks.json` for Codex; with `--local`, in `<repository root>/.claude/settings.json` and `<repository root>/.codex/hooks.json`. Codex runs it only once you have reviewed and trusted it (`/hooks` in Codex). An agent you configured yourself gets no hook.
+- **The `/dp:go` plugin** (`dp@giraffe`), for Claude Code. `/dp:go <task>` is a skill you type: it runs `giraffe find` on the words of the task, then has the agent find the existing code to follow, check that what it would add is not already there, list who depends on what it changes, and end with a short report of what it followed and reused.
+- **The language server plugin** (`giraffe-lsp@giraffe`), for Claude Code. Its language server is `giraffe lsp`, so Claude Code's LSP tool answers from giraffe's index for `.go`, `.ts`, `.mts`, `.cts`, `.tsx`, `.scala` and `.sc` files.
+- **The MCP server** `giraffe`, for Claude Code: `giraffe mcp`, whose one tool, `find`, is `giraffe find`.
+
+The two plugins live in a marketplace of giraffe's own, and are installed and enabled the way Claude Code records an install of its own:
+
+| What | Where |
+|---|---|
+| giraffe's marketplace, with both plugins in it | `~/.claude/plugins/marketplaces/giraffe/` |
+| the installed copies Claude Code loads | `~/.claude/plugins/cache/giraffe/dp/<version>/`, `~/.claude/plugins/cache/giraffe/giraffe-lsp/<version>/` |
+| the marketplace's key, `"giraffe"` | `~/.claude/plugins/known_marketplaces.json` |
+| each plugin's key, `dp@giraffe` and `giraffe-lsp@giraffe` | `~/.claude/plugins/installed_plugins.json`, and `"enabledPlugins"` in `~/.claude/settings.json` |
+| the MCP server's key, `"giraffe"` | `"mcpServers"` in `~/.claude.json` |
+
+The plugins and the MCP server are offered only for Claude Code at the global scope: not with `--local`, `--path` or `--agent codex`. With `--agent`, the hook, the language server plugin and the MCP server are each asked about on their own. Each is recorded in the install list. `giraffe update` rewrites one when what this giraffe would write differs from what is there, and drops its entry when you took it out yourself.
+
+`giraffe uninstall` takes out what the install list records, and nothing else: the skills giraffe wrote (a skill you changed by hand is kept), both plugins, the hook and the MCP server. In the JSON files it removes giraffe's own key or hook and leaves every other one. Then the entries go from the list.
 
 ### Other agents
 
@@ -59,7 +107,7 @@ Add an agent in `~/.config/giraffe/agents` (`$XDG_CONFIG_HOME/giraffe/agents` if
     # name     global                        local
     myagent    ~/.myagent/skills/find-code   .myagent/skills/find-code
 
-Then `giraffe install --agent myagent` works, and `giraffe install` with no options includes it. A configured agent named `claude` or `codex` replaces that built-in's destinations.
+Then `giraffe install --agent myagent` works, and `giraffe install` with no options includes it. A configured agent named `claude` or `codex` replaces that built-in's destinations, and keeps its hook.
 
 ## Use
 
@@ -71,9 +119,41 @@ The agent runs `giraffe find <words>`; you rarely type it yourself.
 
 - The first search builds the index. It creates a `.giraffe/` working directory at the repository root, and that directory ignores itself: giraffe writes `.giraffe/.gitignore` containing `*`, so nothing in it reaches `git status`.
 - `giraffe prepare` builds or refreshes the index ahead of time, so the first search is not the one that pays for it.
-- `--query` and `--page` go before `find`. Everything after `find` is a search word, never an option.
+- `--query`, `--page` and `--stdin` go before `find`. Everything after `find` is a search word, never an option.
 
 `giraffe --help` has the rest.
+
+### The map
+
+`giraffe map` prints a short map of the repository the current directory is in: what it is made of, and the declarations the most other files call, cut to a budget, ending with how to find more. The session-start hook runs it. It never holds up or fails a session: outside a git repository, or when the index is not ready within 5 seconds, it prints nothing and exits 0. When it ran out of time, a detached `giraffe prepare` finishes the index, so the next session gets its map. The budget is 6000 bytes; `map_bytes = N` in `~/.config/giraffe/config` changes it, between 1000 and 9500.
+
+### Every declaration at once: dump
+
+`giraffe dump` writes everything giraffe knows about the repository's tree to a file: the parse as a ctags-like list, one fact per line, tab-separated, to grep, cut, join or diff. Declarations come only from Go, TypeScript and Scala files; every other file of the tree is still a `file` line, its `read` column saying why it was not parsed.
+
+    giraffe dump                      the work tree, as giraffe find sees it
+    giraffe dump --rev <revision>     a tag, branch or commit, read from git's objects; nothing is checked out
+    giraffe dump -o <file>            write elsewhere
+    giraffe dump --lang L --path P --kind K    only the lines of that language, under that path, of that kind
+
+The file is `.giraffe/dump.tsv`, or `.giraffe/dump-<commit>.tsv` with `--rev` (12 hex digits). giraffe prints the file's path alone to standard output, so `f=$(giraffe dump)` is the file. To standard error it prints one tab-separated line: the file's line count, the time taken, the files not parsed by extension, and how many were excluded.
+
+The first line names the 24 columns: `fact` (`file`, `decl`, `impl`, `call` or `use`), `path`, `line`, `end`, `lang`, `kind`, `owner`, `name`, `access`, `exported`, `params`, `signature`, `via`, `test`, `project`, `position`, `size`, `decls`, `text`, `doc`, `read`, `typed`, `body` and `blob`. `giraffe dump --help` says what each holds. Two dumps of the same tree are byte-identical.
+
+The same declarations at two revisions, without line numbers so that code that only moved does not show:
+
+    a=$(giraffe dump --rev <older revision>)
+    b=$(giraffe dump)
+    for f in "$a" "$b"; do grep '^decl' "$f" | cut -f2,6-12,22,23 | sort > "$f.decl"; done
+    diff "$a.decl" "$b.decl"
+
+### The language server and the MCP server
+
+`giraffe lsp` is a language server over standard input and output; the language server plugin runs it for Claude Code's LSP tool. It answers workspace symbols, definitions, references, implementations, call hierarchy, hover and document symbols from the index. Every answer is by name, as `giraffe find`'s are: it does not check types, so it does not tell overloads or same-named methods on unrelated types apart. Every other request gets "method not found", and it sends no diagnostics.
+
+`giraffe mcp` is an MCP server over standard input and output with one tool, `find`. Each call runs `giraffe find` with the words, and the optional query and page, given, and returns its answer.
+
+Both take no arguments, and both are started by the agent, not typed.
 
 ## Usage log
 
