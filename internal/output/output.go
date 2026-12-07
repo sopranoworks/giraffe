@@ -1206,8 +1206,8 @@ func callersLine(calls []entry.Call, elsewhere int) string {
 // when there are none. The code's sites come first:
 // they are where the name is used, and a test's line often repeats one
 // of them. Test sites fill the lines the code's leave:
-// a fake or a test of the name is what a later grep would go to find,
-// and would otherwise only be counted.
+// a fake or a test of the name was what a later grep went to find, and
+// was only counted while the block had room to name it.
 func sitesBlock(header string, calls []entry.Call, use bool) string {
 	var code, tests []entry.Call
 	for _, c := range calls {

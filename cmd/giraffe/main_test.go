@@ -385,8 +385,8 @@ func TestFindWords(t *testing.T) {
 	}
 }
 
-// TestFind_UsesImplementersAndFiles: the
-// three things a reader would otherwise grep for after a page — a constant's
+// TestFind_UsesImplementersAndFiles:
+// a constant's
 // uses in its own package, what implements an interface, whether a
 // file of that name is there at all — are on the page.
 func TestFind_UsesImplementersAndFiles(t *testing.T) {

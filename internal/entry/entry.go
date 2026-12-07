@@ -184,8 +184,7 @@ type Entry struct {
 	// Callers (query.WithMembers); nil when nothing names it.
 	Members []Entry
 	// Implementers are, for an interface, the types whose methods
-	// include every method the interface declares by name:
-	// what a reader would grep for next, after the interface.
+	// include every method the interface declares by name.
 	// Matched by method names alone, like Callers; display only,
 	// attached at query time; nil for anything else.
 	Implementers []Entry

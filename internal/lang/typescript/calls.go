@@ -38,8 +38,7 @@ var nonCode = map[string]bool{
 // `?.` and a balanced `<…>` — is a call of that name, unless the
 // parenthesis it opens is a parameter list (`name(…) {`, `name(…): T {`
 // in a class or object body, `function name(`). A name after `.` or
-// `?.` that is not called is not recorded: such uses would be close to half
-// of all sites. Via is the name the
+// `?.` that is not called is not recorded. Via is the name the
 // member hangs off: the identifier before the dot, or what was called
 // or indexed to give it. In is the innermost declaration with a body
 // the site is inside (span).
