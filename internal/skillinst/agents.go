@@ -29,6 +29,12 @@ type Agent struct {
 	Name   string
 	Global string
 	Local  string
+	// HookGlobal and HookLocal are the files that hold the agent's
+	// session-start hooks, "" for an agent giraffe
+	// knows no such hook for. A configured agent has none; one that
+	// replaces a built-in's skill destinations keeps the built-in's.
+	HookGlobal string
+	HookLocal  string
 }
 
 // Builtin is the agents giraffe knows without being told: claude and
@@ -39,8 +45,10 @@ type Agent struct {
 // formerly developers.openai.com/codex/skills).
 func Builtin() []Agent {
 	return []Agent{
-		{Name: "claude", Global: "~/.claude/skills/giraffe", Local: ".claude/skills/giraffe"},
-		{Name: "codex", Global: "~/.agents/skills/giraffe", Local: ".agents/skills/giraffe"},
+		{Name: "claude", Global: "~/.claude/skills/giraffe", Local: ".claude/skills/giraffe",
+			HookGlobal: "~/.claude/settings.json", HookLocal: ".claude/settings.json"},
+		{Name: "codex", Global: "~/.agents/skills/giraffe", Local: ".agents/skills/giraffe",
+			HookGlobal: "~/.codex/hooks.json", HookLocal: ".codex/hooks.json"},
 	}
 }
 
@@ -93,6 +101,7 @@ func Agents(cfgDir string) ([]Agent, error) {
 		replaced := false
 		for i := range out {
 			if out[i].Name == a.Name {
+				a.HookGlobal, a.HookLocal = out[i].HookGlobal, out[i].HookLocal
 				out[i], replaced = a, true
 			}
 		}

@@ -905,3 +905,28 @@ func TestCallsLine(t *testing.T) {
 		t.Errorf("callsLine with nothing placed = %q, want empty", got)
 	}
 }
+
+// TestFormatMap: the map fits its budget whatever it is
+// given, keeps its last line, puts each declaration under its
+// directory, and carries no ## section and no truncation hint.
+func TestFormatMap(t *testing.T) {
+	m := RepoMap{Name: "r", Commit: "abc", Languages: "go 10", Layout: []string{"a/ 6 — Package a.", "b/ 4"}}
+	for i := 0; i < 200; i++ {
+		m.Decls = append(m.Decls, MapDecl{Path: fmt.Sprintf("d%d/f.go", i%7), Line: i + 1, Kind: "func", Name: fmt.Sprintf("F%d", i), Files: 200 - i, Doc: "F does a thing at some length so that the line is long."})
+	}
+	for _, budget := range []int{1000, 3000, 6000} {
+		out := FormatMap(m, budget)
+		if len(out) > budget {
+			t.Errorf("budget %d: %d bytes", budget, len(out))
+		}
+		if !strings.HasSuffix(out, "\n"+mapFooter) {
+			t.Errorf("budget %d: the last line is not the footer:\n%s", budget, out)
+		}
+		if strings.Contains(out, "##") || strings.Contains(out, "truncated") {
+			t.Errorf("budget %d: a search page's section in the map:\n%s", budget, out)
+		}
+		if !strings.Contains(out, "d0/\n  f.go:1 func F0 (200) — F does") {
+			t.Errorf("budget %d: the first declaration is not under its directory:\n%s", budget, out)
+		}
+	}
+}

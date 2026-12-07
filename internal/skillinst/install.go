@@ -16,7 +16,10 @@ const File = "SKILL.md"
 // Env is what install and update work with: the skill to write, where
 // the global configuration lives, who the person is, and the terminal.
 type Env struct {
-	Skill   []byte
+	Skill []byte
+	// Command is the session-start hook's command for this giraffe
+	// (HookCommand); "" when it cannot be named, and no hook is written.
+	Command string
 	CfgDir  string
 	Home    string
 	RepoDir func() string // the repository root of the current directory, "" outside one
@@ -168,17 +171,48 @@ func Install(env *Env, o Options) int {
 		env.fail("%v", err)
 		return 2
 	}
+	var hooks []string
+	if env.Command != "" {
+		if hooks, err = hookTargets(o, agents, env.Home, repo); err != nil {
+			env.fail("%v", err)
+			return 2
+		}
+	}
 	if !o.HasAgent && !o.HasPath {
 		env.printf("giraffe will write its skill to:\n")
 		for _, f := range files {
 			env.printf("  %s\n", f)
 		}
+		todo, bad := env.showHooks(hooks)
 		if !env.ask("Install?") {
 			env.printf("nothing written\n")
 			return 0
 		}
+		code := env.write(files, true)
+		if c := env.writeHooks(todo); c != 0 || bad {
+			code = 1
+		}
+		return code
 	}
-	return env.write(files, true)
+	code := env.write(files, true)
+	// With --agent the skill is written without a question unless one is
+	// already there; the hook goes into the person's own settings, so
+	// what it adds is shown and asked about every time.
+	if todo, bad := env.showHooks(hooks); len(todo) > 0 || bad {
+		if bad {
+			code = 1
+		}
+		if len(todo) > 0 {
+			if env.ask("Add the hook?") {
+				if c := env.writeHooks(todo); c != 0 {
+					code = c
+				}
+			} else {
+				env.printf("hook not written\n")
+			}
+		}
+	}
+	return code
 }
 
 // write puts the skill at each file, asking first about one that is
@@ -278,31 +312,76 @@ func Update(env *Env) int {
 	list := Load(env.CfgDir)
 	code := 0
 
-	var plain, hand []string
+	// A hook the person took out of their settings is gone on purpose,
+	// as a deleted skill is: its entry goes, and it is not put back.
+	var hooks []Entry
+	var hookTodo []string
 	for _, e := range list.Entries {
+		if !e.IsHook() {
+			continue
+		}
+		if env.Command == "" {
+			continue
+		}
+		st, have, err := stateOf(e.Path, env.Command)
+		switch {
+		case err != nil:
+			env.fail("%v", err)
+			code = 1
+		case st == HookAbsent:
+			list.Drop(e.Path)
+			_ = list.Save()
+		case st == HookCurrent:
+			hooks = append(hooks, e)
+		default:
+			hooks = append(hooks, Entry{Path: e.Path, Command: have})
+			hookTodo = append(hookTodo, e.Path)
+		}
+	}
+
+	var skills []Entry
+	for _, e := range list.Entries {
+		if !e.IsHook() {
+			skills = append(skills, e)
+		}
+	}
+	var plain, hand []string
+	for _, e := range skills {
 		if st := StateOf(e, env.Skill); st == Hand {
 			hand = append(hand, e.Path)
 		} else {
 			plain = append(plain, e.Path+" ("+st.String()+")")
 		}
 	}
-	if len(list.Entries) > 0 {
-		env.printf("giraffe will rewrite its skill at:\n")
-		for _, p := range plain {
-			env.printf("  %s\n", p)
-		}
-		if len(hand) > 0 {
-			env.printf("changed by hand, and overwritten too:\n")
-			for _, p := range hand {
+	if len(skills) > 0 || len(hookTodo) > 0 {
+		if len(skills) > 0 {
+			env.printf("giraffe will rewrite its skill at:\n")
+			for _, p := range plain {
 				env.printf("  %s\n", p)
+			}
+			if len(hand) > 0 {
+				env.printf("changed by hand, and overwritten too:\n")
+				for _, p := range hand {
+					env.printf("  %s\n", p)
+				}
+			}
+		}
+		for _, h := range hooks {
+			if contains(hookTodo, h.Path) {
+				env.printf("and the session-start hook in %s, from\n  %s\nto\n  %s\n", h.Path, h.Command, env.Command)
 			}
 		}
 		if env.ask("Update?") {
 			var files []string
-			for _, e := range list.Entries {
+			for _, e := range skills {
 				files = append(files, e.Path)
 			}
-			if c := env.write(files, false); c != 0 {
+			if len(files) > 0 {
+				if c := env.write(files, false); c != 0 {
+					code = c
+				}
+			}
+			if c := env.writeHooks(hookTodo); c != 0 {
 				code = c
 			}
 		} else {
@@ -310,18 +389,28 @@ func Update(env *Env) int {
 		}
 	}
 
-	stray := env.strays(agents, list, env.RepoDir())
+	repo := env.RepoDir()
+	stray := env.strays(agents, list, repo)
+	var strayHooks []string
+	if env.Command != "" {
+		strayHooks = env.strayHooks(agents, list, repo)
+	}
 	taken := 0
-	if len(stray) > 0 {
-		env.printf("a giraffe skill the install list does not have:\n")
-		for _, p := range stray {
+	if len(stray) > 0 || len(strayHooks) > 0 {
+		env.printf("a giraffe skill or hook the install list does not have:\n")
+		for _, p := range append(append([]string{}, stray...), strayHooks...) {
 			env.printf("  %s\n", p)
 		}
 		if env.ask("Take them into the list and update them?") {
-			if c := env.write(stray, false); c != 0 {
+			if len(stray) > 0 {
+				if c := env.write(stray, false); c != 0 {
+					code = c
+				}
+			}
+			if c := env.writeHooks(strayHooks); c != 0 {
 				code = c
 			}
-			taken = len(stray)
+			taken = len(stray) + len(strayHooks)
 		}
 	}
 
@@ -329,4 +418,13 @@ func Update(env *Env) int {
 		return Install(env, Options{})
 	}
 	return code
+}
+
+func contains(ss []string, s string) bool {
+	for _, x := range ss {
+		if x == s {
+			return true
+		}
+	}
+	return false
 }

@@ -32,3 +32,21 @@ func TestLoad_LogIsOnUnlessOff(t *testing.T) {
 		}
 	}
 }
+
+// TestLoad_MapBytes: the map's budget is 6,000 bytes
+// unless map_bytes says otherwise, and is held between the least a map
+// needs and what an agent takes from a hook whole.
+func TestLoad_MapBytes(t *testing.T) {
+	dir := t.TempDir()
+	if got := Load(dir).MapBytes; got != DefaultMapBytes || DefaultMapBytes != 6000 {
+		t.Fatalf("default MapBytes = %d", got)
+	}
+	for text, want := range map[string]int{"map_bytes = 4000\n": 4000, "map_bytes=12\n": MinMapBytes, "map_bytes = 99999\n": MaxMapBytes, "map_bytes = many\n": DefaultMapBytes} {
+		if err := os.WriteFile(filepath.Join(dir, "config"), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got := Load(dir).MapBytes; got != want {
+			t.Errorf("config %q: MapBytes = %d, want %d", text, got, want)
+		}
+	}
+}

@@ -421,3 +421,37 @@ func TestEncodeCalls_RoundTrip(t *testing.T) {
 		t.Error("empty in, nil out, both ways")
 	}
 }
+
+// TestStore_Reaches: one pass over the callers bucket
+// counts, per name, the files that call it and the files that call or
+// use it; a file whose every site of the name is in a test is in
+// neither.
+func TestStore_Reaches(t *testing.T) {
+	root := t.TempDir()
+	s, err := createStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeStore(t, s)
+	changes := []fileChange{
+		{Path: "a.go", ModTime: 1, Size: 1, Calls: []entry.Call{
+			{Path: "a.go", Name: "Run", Line: 3}, {Path: "a.go", Name: "Run", Line: 9}, {Path: "a.go", Name: "Limit", Line: 4, Use: true}}},
+		{Path: "b.go", ModTime: 1, Size: 1, Calls: []entry.Call{
+			{Path: "b.go", Name: "Run", Line: 5}, {Path: "b.go", Name: "Limit", Line: 6}}},
+		{Path: "b_test.go", ModTime: 1, Size: 1, Calls: []entry.Call{
+			{Path: "b_test.go", Name: "Run", Line: 7, Test: true}, {Path: "b_test.go", Name: "Only", Line: 8, Test: true}}},
+	}
+	if _, err := s.commit(changes, nil, cacheBlobs{}, commitBulk); err != nil {
+		t.Fatal(err)
+	}
+	got := s.Reaches()
+	if r := got["Run"]; r.Calls != 2 || r.Sites != 2 {
+		t.Errorf("Run: %+v, want 2 calling files (a.go, b.go; not the test)", r)
+	}
+	if r := got["Limit"]; r.Calls != 1 || r.Sites != 2 {
+		t.Errorf("Limit: %+v, want 1 calling file and 2 calling or using", r)
+	}
+	if _, ok := got["Only"]; ok {
+		t.Errorf("a name only a test calls is in Reaches: %+v", got["Only"])
+	}
+}

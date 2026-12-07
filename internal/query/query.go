@@ -1170,6 +1170,65 @@ func attributeCallers(e entry.Entry, calls []entry.Call, declarations int) (own 
 	return orderCallers(e, own), elsewhere
 }
 
+// Reaching is the files, other than e's own and other than tests, that
+// hold a site of e beyond doubt: what a map ranks
+// a declaration by. declarations is how many declarations share e's
+// name, as the caller counted them over the index.
+//
+// A site names a name, and the index does not hold what lies outside
+// the repository — a library's functions, a language's own — so a site
+// goes to e only when it says it is e's:
+//
+//   - a member (a method, or a class's member) through a qualifier that
+//     names its owner (namesPosition);
+//   - a declaration at the top of its file through its directory's own
+//     name, its package, or unqualified — in its
+//     own directory, or anywhere when nothing else in the index has the
+//     name (an import brings it in under its own name).
+//
+// This is attributeCallers made strict. A callers: line can afford a
+// guess — its reader opens the site and sees — and a map cannot:
+// err.Error() in a
+// package that declares one Error method is not a call of it. What is
+// not counted is undercounted, never another declaration's credit; a
+// package named like one outside the index (a context package beside
+// Go's own) is the one case a qualifier still cannot tell apart.
+func Reaching(e entry.Entry, src Entries, declarations int) map[string]bool {
+	out := map[string]bool{}
+	if e.Kind == entry.KindFile {
+		return out
+	}
+	sites := src.Callers(e.Name)
+	if !holdsValue(e.Kind) {
+		sites = callsOnly(sites)
+	}
+	dir := path.Dir(e.Path)
+	member := false
+	for i, p := range e.Position {
+		if (p.Name == "receiver" || i == 1) && p.Value != "" {
+			member = true
+		}
+	}
+	for _, c := range sites {
+		if c.Test || c.Path == e.Path || out[c.Path] {
+			continue
+		}
+		var own bool
+		switch {
+		case member:
+			own = namesPosition(e, c.Via)
+		case c.Via == "":
+			own = declarations <= 1 || path.Dir(c.Path) == dir
+		default:
+			own = dir != "." && strings.EqualFold(c.Via, path.Base(dir))
+		}
+		if own {
+			out[c.Path] = true
+		}
+	}
+	return out
+}
+
 // namesPosition reports whether via names one of e's position values
 // (namesValue), the test orderCallers ranks by.
 func namesPosition(e entry.Entry, via string) bool {

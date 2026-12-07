@@ -13,11 +13,18 @@ import (
 const ListFile = "installs.json"
 
 // Entry is one install: the absolute path of the SKILL.md giraffe wrote
-// and the hash of the content it wrote there.
+// and the hash of the content it wrote there — or, for a session-start
+// hook, the path of the agent's hook file, the
+// event, and the command giraffe wrote under it.
 type Entry struct {
-	Path string `json:"path"`
-	Hash string `json:"hash"`
+	Path    string `json:"path"`
+	Hash    string `json:"hash,omitempty"`
+	Hook    string `json:"hook,omitempty"`
+	Command string `json:"command,omitempty"`
 }
+
+// IsHook reports whether e records a hook rather than a skill.
+func (e Entry) IsHook() bool { return e.Hook != "" }
 
 // State is how an installed file stands against the skill embedded in
 // this giraffe.
@@ -110,6 +117,29 @@ func (l *List) Set(path string, content []byte) {
 	l.Entries = append(l.Entries, Entry{Path: path, Hash: h})
 }
 
+// SetHook records that giraffe wrote the session-start hook running
+// command into the hook file at path.
+func (l *List) SetHook(path, command string) {
+	for i := range l.Entries {
+		if l.Entries[i].Path == path {
+			l.Entries[i] = Entry{Path: path, Hook: HookEvent, Command: command}
+			return
+		}
+	}
+	l.Entries = append(l.Entries, Entry{Path: path, Hook: HookEvent, Command: command})
+}
+
+// Drop removes path's entry.
+func (l *List) Drop(path string) {
+	out := l.Entries[:0]
+	for _, e := range l.Entries {
+		if e.Path != path {
+			out = append(out, e)
+		}
+	}
+	l.Entries = out
+}
+
 // Save writes the list, entries sorted by path.
 func (l *List) Save() error {
 	if l.file == "" {
@@ -149,7 +179,7 @@ func StateOf(e Entry, embedded []byte) State {
 func NotCurrent(cfgDir string, embedded []byte) int {
 	n := 0
 	for _, e := range Load(cfgDir).Entries {
-		if StateOf(e, embedded) != Current {
+		if !e.IsHook() && StateOf(e, embedded) != Current {
 			n++
 		}
 	}

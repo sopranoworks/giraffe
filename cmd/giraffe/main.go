@@ -35,6 +35,10 @@ import (
 
 func main() {
 	args := os.Args[1:]
+	if usagelog.Command(args) == "map" {
+		mapMode = true
+		quiet()
+	}
 	cfgDir := gconfig.Dir()
 	if gconfig.Load(cfgDir).Log && cfgDir != "" {
 		root, _ := os.Getwd()
@@ -48,14 +52,14 @@ func main() {
 	cfg, err := limits.FromEnv()
 	if err != nil {
 		fmt.Fprintln(stderr, "giraffe:", err)
-		finish(2)
+		finish(failCode())
 	}
 	// The resource wrapper runs before anything else: a failure from
 	// here on is the command dying, never the host.
 	ctx, cancel, err := limits.Enforce(context.Background(), cfg)
 	if err != nil {
 		fmt.Fprintln(stderr, "giraffe:", err)
-		finish(2)
+		finish(failCode())
 	}
 
 	done := make(chan struct{})
@@ -75,6 +79,15 @@ func main() {
 	close(done)
 	cancel()
 	finish(code)
+}
+
+// failCode is the exit code of a failure before the command ran: 2, or
+// 0 for map, which never fails a session (map.go).
+func failCode() int {
+	if mapMode {
+		return 0
+	}
+	return 2
 }
 
 // guarded runs the command, a panic in it going to died.
@@ -108,6 +121,11 @@ func died(v any, stack []byte) {
 		text = fmt.Sprintf("(%T) %v", v, v)
 	}
 	ulog.Fail("panic", text+"\n\n"+string(stack))
+	if mapMode {
+		// map never fails a session: recorded, nothing printed, exit 0.
+		ulog.End(0, stdout.String(), stderr.String())
+		os.Exit(0)
+	}
 	ulog.End(2, stdout.String(), stderr.String())
 	fmt.Fprintf(os.Stderr, "panic: %s\n\n%s", text, stack)
 	os.Exit(2)
@@ -325,6 +343,12 @@ func run(ctx context.Context, args []string) int {
 			staleLine()
 		}
 		return code
+	case "map":
+		if len(rest) > 1 || opts.hasQuery || opts.page != 1 {
+			ulog.Fail("usage", "giraffe: map takes no options and no arguments; run: giraffe map")
+			return 0
+		}
+		return runMap(ctx)
 	case "install", "update":
 		if opts.hasQuery || opts.page != 1 {
 			fail("usage", "giraffe: "+rest[0]+" takes no --query or --page; run: giraffe "+rest[0])
@@ -353,8 +377,16 @@ func run(ctx context.Context, args []string) int {
 // this binary, the global configuration, and the terminal.
 func skillEnv() *skillinst.Env {
 	home, _ := os.UserHomeDir()
+	command := ""
+	if exe, err := os.Executable(); err == nil {
+		if r, err := filepath.EvalSymlinks(exe); err == nil {
+			exe = r
+		}
+		command = skillinst.HookCommand(exe)
+	}
 	return &skillinst.Env{
 		Skill:   skill.Text,
+		Command: command,
 		CfgDir:  gconfig.Dir(),
 		Home:    home,
 		RepoDir: repoDir,
@@ -1045,6 +1077,7 @@ methods, fields, consts, vars) and files, tests included.
   giraffe --query 'attr:value ...' find  browse a place, in file order
   giraffe --page N find <word>...  the next page
   giraffe prepare  build or refresh the index
+  giraffe map  a map of this repository
   giraffe install | update  put this skill where agents read it
   giraffe --help  this text
 

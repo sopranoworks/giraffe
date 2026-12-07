@@ -1244,3 +1244,39 @@ func TestForeign_ProjectsUnderTheRootsLabel(t *testing.T) {
 		t.Errorf("projects = %v, want X b/util, Y b/util/pkg", got)
 	}
 }
+
+// TestReaching: a site goes to a declaration only when
+// it says it is that declaration's — a member's through a qualifier
+// naming its owner, a top-level declaration's unqualified (anywhere when
+// the name is declared once, in its own directory otherwise) or through
+// its package's name. Its own file and tests do not count.
+func TestReaching(t *testing.T) {
+	sites := func(cs ...entry.Call) []entry.Call { return cs }
+	totalize := entry.Entry{Path: "m/tallies.go", Name: "Totalize", Kind: "method",
+		Position: []entry.Position{{Name: "module", Value: "m"}, {Name: "receiver", Value: "*ShopTallies"}},
+		Callers: sites(
+			entry.Call{Path: "c/station.go", Name: "Totalize", Via: "tallies"}, // names ShopTallies by its last word
+			entry.Call{Path: "c/other.go", Name: "Totalize", Via: "bk"},        // names nothing
+			entry.Call{Path: "m/tallies.go", Name: "Totalize", Via: "tallies"}, // its own file
+			entry.Call{Path: "c/x_test.go", Name: "Totalize", Via: "tallies", Test: true},
+		)}
+	got := Reaching(totalize, Slice([]entry.Entry{totalize}), 1)
+	if len(got) != 1 || !got["c/station.go"] {
+		t.Errorf("member: %v, want c/station.go only", got)
+	}
+
+	inject := entry.Entry{Path: "pkg/waypoint/wp.go", Name: "Inject", Kind: "func",
+		Callers: sites(
+			entry.Call{Path: "a/a.go", Name: "Inject", Via: "waypoint"}, // its package
+			entry.Call{Path: "b/b.go", Name: "Inject", Via: "faultkit"}, // a library's Inject
+			entry.Call{Path: "c/c.go", Name: "Inject"},                  // unqualified: brought in by name
+		)}
+	got = Reaching(inject, Slice([]entry.Entry{inject}), 1)
+	if len(got) != 2 || !got["a/a.go"] || !got["c/c.go"] {
+		t.Errorf("declared once: %v, want a/a.go and c/c.go", got)
+	}
+	got = Reaching(inject, Slice([]entry.Entry{inject}), 2)
+	if len(got) != 1 || !got["a/a.go"] {
+		t.Errorf("declared twice: %v, want a/a.go only (an unqualified site elsewhere is the other's)", got)
+	}
+}

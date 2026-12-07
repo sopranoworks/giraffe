@@ -526,6 +526,59 @@ func (s *Store) Callers(name string) []entry.Call {
 	return calls
 }
 
+// Reach is how widely a name is used across the index, for the map:
+// Calls is how many files call it, Sites how many call it or use it (a
+// read of a constant's or variable's value). A
+// test file counts in neither — a map says where the code reaches, and
+// a test reaches what it tests.
+type Reach struct{ Calls, Sites int }
+
+// Reaches is every called or used name's Reach, from one pass over the
+// callers bucket: one key per name and calling file (callersKey), so a
+// key whose sites are not all in tests is one file. Only the two flags
+// of each site are read, not the whole site.
+func (s *Store) Reaches() map[string]Reach {
+	out := make(map[string]Reach)
+	if s == nil {
+		return out
+	}
+	_ = s.db.View(func(tx *bolt.Tx) error {
+		b := tx.Bucket(bucketCallers)
+		if b == nil {
+			return nil
+		}
+		return b.ForEach(func(k, v []byte) error {
+			name, _, ok := bytes.Cut(k, []byte{0})
+			if !ok {
+				return nil
+			}
+			call, use := false, false
+			for _, l := range bytes.Split(v, []byte{'\n'}) {
+				f := bytes.Split(l, []byte{'\t'})
+				if len(f) != 8 || string(f[4]) == "1" {
+					continue
+				}
+				if string(f[7]) == "1" {
+					use = true
+				} else {
+					call = true
+				}
+			}
+			if !call && !use {
+				return nil
+			}
+			r := out[string(name)]
+			r.Sites++
+			if call {
+				r.Calls++
+			}
+			out[string(name)] = r
+			return nil
+		})
+	})
+	return out
+}
+
 // callersKey is the callers bucket's key for name's sites in path: the
 // name, a NUL (which neither an identifier nor a path can hold), then
 // the path — so one name's keys are contiguous and sort by path, the

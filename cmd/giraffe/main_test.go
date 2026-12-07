@@ -170,9 +170,10 @@ func TestCommandLine(t *testing.T) {
 // never costs more than one answer from it. It states the grammar
 // : every option, before find; every argument after find
 // a word; prepare; and what the range on a result line is for, and
-// that callers: is where a name is called.
+// that callers: is where a name is called, and the map's line, so the
+// limit is 1150.
 func TestHelpText_StaysSmall(t *testing.T) {
-	const limit = 1100
+	const limit = 1150
 	if len(helpText) > limit {
 		t.Fatalf("helpText is %d bytes, over the %d-byte limit", len(helpText), limit)
 	}
