@@ -49,6 +49,11 @@ type module struct {
 	name    string
 	extract Extractor
 	marker  string // root-marker basename this module claims; "" if none
+	// extensions are the file extensions the module claims, and
+	// languageID the LSP language identifier of each (the
+	// language server's plugin maps extensions to languages).
+	extensions []string
+	languageID func(ext string) string
 }
 
 // exclusionModule always runs first and is never reordered by a
@@ -63,8 +68,28 @@ var exclusionModule = module{name: "", extract: exclude.Extract}
 // content. Registration order here is also the default dispatch order
 // for a directory no module's own marker claims.
 var extractionModules = []module{
-	{name: "go", extract: golang.Extract, marker: golang.Marker},
-	{name: "typescript", extract: typescript.Extract},
+	{name: "go", extract: golang.Extract, marker: golang.Marker,
+		extensions: golang.Extensions, languageID: func(string) string { return "go" }},
+	{name: "typescript", extract: typescript.Extract,
+		extensions: typescript.Extensions, languageID: func(ext string) string {
+			if ext == ".tsx" {
+				return "typescriptreact"
+			}
+			return "typescript"
+		}},
+}
+
+// LanguageIDs maps every extension a language module claims to its LSP
+// language identifier: what giraffe's language server
+// answers for, by file extension.
+func LanguageIDs() map[string]string {
+	ids := map[string]string{}
+	for _, m := range extractionModules {
+		for _, e := range m.extensions {
+			ids[e] = m.languageID(e)
+		}
+	}
+	return ids
 }
 
 // genericModule always runs last and, like exclusionModule, is never

@@ -134,10 +134,13 @@ func died(v any, stack []byte) {
 // dying is held, for good, by the first panic.
 var dying sync.Mutex
 
-// interactive is whether the command asks the person questions.
+// interactive is whether the command runs on a person's or a session's
+// time rather than a search's: install and update ask questions, and lsp
+// serves a session for as long as it lasts — its
+// requests have a bound of their own (lspBound).
 func interactive(args []string) bool {
 	c := usagelog.Command(args)
-	return c == "install" || c == "update"
+	return c == "install" || c == "update" || c == "lsp"
 }
 
 // baseVersion is the version of the source tree; a binary built by
@@ -290,6 +293,7 @@ func parseOptions(args []string) (options, []string, error) {
 //
 //	giraffe [options] find <word>...
 //	giraffe prepare
+//	giraffe lsp
 //	giraffe --help
 //	giraffe
 //
@@ -343,6 +347,13 @@ func run(ctx context.Context, args []string) int {
 			staleLine()
 		}
 		return code
+	case "lsp":
+		if len(rest) > 1 || opts.hasQuery || opts.page != 1 {
+			fail("usage", "giraffe: lsp takes no options and no arguments; run: giraffe lsp")
+			return 2
+		}
+		lspGuard()
+		return runLSP(ctx)
 	case "map":
 		if len(rest) > 1 || opts.hasQuery || opts.page != 1 {
 			ulog.Fail("usage", "giraffe: map takes no options and no arguments; run: giraffe map")
@@ -377,22 +388,25 @@ func run(ctx context.Context, args []string) int {
 // this binary, the global configuration, and the terminal.
 func skillEnv() *skillinst.Env {
 	home, _ := os.UserHomeDir()
-	command := ""
+	command, lspCommand := "", ""
 	if exe, err := os.Executable(); err == nil {
 		if r, err := filepath.EvalSymlinks(exe); err == nil {
 			exe = r
 		}
 		command = skillinst.HookCommand(exe)
+		lspCommand = exe
 	}
 	return &skillinst.Env{
-		Skill:   skill.Text,
-		Command: command,
-		CfgDir:  gconfig.Dir(),
-		Home:    home,
-		RepoDir: repoDir,
-		In:      bufio.NewReader(os.Stdin),
-		Out:     stdout,
-		Err:     stderr,
+		Skill:        skill.Text,
+		Command:      command,
+		LSPCommand:   lspCommand,
+		LSPLanguages: lang.LanguageIDs(),
+		CfgDir:       gconfig.Dir(),
+		Home:         home,
+		RepoDir:      repoDir,
+		In:           bufio.NewReader(os.Stdin),
+		Out:          stdout,
+		Err:          stderr,
 	}
 }
 

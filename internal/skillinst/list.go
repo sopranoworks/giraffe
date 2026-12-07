@@ -21,10 +21,16 @@ type Entry struct {
 	Hash    string `json:"hash,omitempty"`
 	Hook    string `json:"hook,omitempty"`
 	Command string `json:"command,omitempty"`
+	// Plugin is the key of the language server plugin
+	// whose installed .lsp.json is Path, running Command.
+	Plugin string `json:"plugin,omitempty"`
 }
 
 // IsHook reports whether e records a hook rather than a skill.
 func (e Entry) IsHook() bool { return e.Hook != "" }
+
+// IsPlugin reports whether e records the language server plugin.
+func (e Entry) IsPlugin() bool { return e.Plugin != "" }
 
 // State is how an installed file stands against the skill embedded in
 // this giraffe.
@@ -129,6 +135,19 @@ func (l *List) SetHook(path, command string) {
 	l.Entries = append(l.Entries, Entry{Path: path, Hook: HookEvent, Command: command})
 }
 
+// SetPlugin records that giraffe wrote the language server plugin, its
+// installed .lsp.json at path, running command. An install has one: an
+// earlier version's entry is replaced.
+func (l *List) SetPlugin(path, command string) {
+	out := l.Entries[:0]
+	for _, e := range l.Entries {
+		if !e.IsPlugin() {
+			out = append(out, e)
+		}
+	}
+	l.Entries = append(out, Entry{Path: path, Plugin: PluginKey, Command: command})
+}
+
 // Drop removes path's entry.
 func (l *List) Drop(path string) {
 	out := l.Entries[:0]
@@ -179,7 +198,7 @@ func StateOf(e Entry, embedded []byte) State {
 func NotCurrent(cfgDir string, embedded []byte) int {
 	n := 0
 	for _, e := range Load(cfgDir).Entries {
-		if !e.IsHook() && StateOf(e, embedded) != Current {
+		if !e.IsHook() && !e.IsPlugin() && StateOf(e, embedded) != Current {
 			n++
 		}
 	}

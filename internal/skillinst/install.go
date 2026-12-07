@@ -20,12 +20,18 @@ type Env struct {
 	// Command is the session-start hook's command for this giraffe
 	// (HookCommand); "" when it cannot be named, and no hook is written.
 	Command string
-	CfgDir  string
-	Home    string
-	RepoDir func() string // the repository root of the current directory, "" outside one
-	In      *bufio.Reader
-	Out     io.Writer
-	Err     io.Writer
+	// LSPCommand is the language server plugin's command for this
+	// giraffe, "" when it cannot be named and no plugin
+	// is written; LSPLanguages maps the extensions it answers for to
+	// their LSP language identifiers.
+	LSPCommand   string
+	LSPLanguages map[string]string
+	CfgDir       string
+	Home         string
+	RepoDir      func() string // the repository root of the current directory, "" outside one
+	In           *bufio.Reader
+	Out          io.Writer
+	Err          io.Writer
 }
 
 // Options are install's: what was given, as given. Scope and Where are
@@ -178,12 +184,14 @@ func Install(env *Env, o Options) int {
 			return 2
 		}
 	}
+	plugin := env.pluginOffered(o, agents)
 	if !o.HasAgent && !o.HasPath {
 		env.printf("giraffe will write its skill to:\n")
 		for _, f := range files {
 			env.printf("  %s\n", f)
 		}
 		todo, bad := env.showHooks(hooks)
+		plugin = plugin && env.showPlugin()
 		if !env.ask("Install?") {
 			env.printf("nothing written\n")
 			return 0
@@ -192,6 +200,11 @@ func Install(env *Env, o Options) int {
 		env.noteOld(files)
 		if c := env.writeHooks(todo); c != 0 || bad {
 			code = 1
+		}
+		if plugin {
+			if c := env.writePluginAndRecord(); c != 0 {
+				code = c
+			}
 		}
 		return code
 	}
@@ -212,6 +225,17 @@ func Install(env *Env, o Options) int {
 			} else {
 				env.printf("hook not written\n")
 			}
+		}
+	}
+	// The plugin goes into the person's Claude Code settings too, so it
+	// is asked about on its own, as the hook is.
+	if plugin && env.showPlugin() {
+		if env.ask("Add the language server plugin?") {
+			if c := env.writePluginAndRecord(); c != 0 {
+				code = c
+			}
+		} else {
+			env.printf("plugin not written\n")
 		}
 	}
 	return code
@@ -419,9 +443,26 @@ func Update(env *Env) int {
 		}
 	}
 
+	// The plugin is rewritten when what this giraffe writes differs from
+	// what is installed; one the person disabled or removed is gone on
+	// purpose, and its entry goes.
+	pluginTodo := false
+	for _, e := range list.Entries {
+		if !e.IsPlugin() || env.LSPCommand == "" {
+			continue
+		}
+		switch pluginState(env.Home, env.LSPCommand, env.LSPLanguages) {
+		case PluginAbsent:
+			list.Drop(e.Path)
+			_ = list.Save()
+		case PluginOther:
+			pluginTodo = true
+		}
+	}
+
 	var skills []Entry
 	for _, e := range list.Entries {
-		if !e.IsHook() {
+		if !e.IsHook() && !e.IsPlugin() {
 			skills = append(skills, e)
 		}
 	}
@@ -437,7 +478,7 @@ func Update(env *Env) int {
 			plain = append(plain, shown+" ("+st.String()+")")
 		}
 	}
-	if len(skills) > 0 || len(hookTodo) > 0 {
+	if len(skills) > 0 || len(hookTodo) > 0 || pluginTodo {
 		if len(skills) > 0 {
 			env.printf("giraffe will rewrite its skill at:\n")
 			for _, p := range plain {
@@ -455,6 +496,9 @@ func Update(env *Env) int {
 				env.printf("and the session-start hook in %s, from\n  %s\nto\n  %s\n", h.Path, h.Command, env.Command)
 			}
 		}
+		if pluginTodo {
+			env.printf("and the language server plugin %s, to run\n  %s lsp\n", PluginKey, env.LSPCommand)
+		}
 		if env.ask("Update?") {
 			var files []string
 			for _, e := range skills {
@@ -467,6 +511,11 @@ func Update(env *Env) int {
 			}
 			if c := env.writeHooks(hookTodo); c != 0 {
 				code = c
+			}
+			if pluginTodo {
+				if c := env.writePluginAndRecord(); c != 0 {
+					code = c
+				}
 			}
 		} else {
 			env.printf("nothing written\n")

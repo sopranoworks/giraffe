@@ -983,6 +983,19 @@ func WithCallers(e entry.Entry, src Entries) entry.Entry {
 	return e
 }
 
+// References is every site of e's name the index attributes to e
+// (the language server's findReferences): its calls and
+// its uses alike, ordered as WithCallers orders them. Name-based, as
+// WithCallers is: a site is attributed by its qualifier and its
+// directory, never by a resolved type.
+func References(e entry.Entry, src Entries) []entry.Call {
+	if e.Kind == entry.KindFile {
+		return nil
+	}
+	own, _ := attributeCallers(e, src.Callers(e.Name), declarationsNamed(src, e.Name))
+	return own
+}
+
 // holdsValue reports whether a declaration of kind k names a value that
 // a site refers to without calling it: a constant or a variable
 // . Such a declaration's sites are its uses — where the
