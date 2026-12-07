@@ -54,5 +54,6 @@ Go modules giraffe depends on. They are not copied into this repository;
 |---|---|---|---|
 | github.com/mattn/go-pointer | v0.0.1 | MIT | Copyright (c) 2019 Yasuhiro Matsumoto |
 | github.com/tree-sitter/go-tree-sitter | v0.25.0 | MIT | Copyright (c) 2024 Amaan Qureshi |
+| github.com/tree-sitter/tree-sitter-scala | v0.26.14 | MIT | Copyright (c) 2018 Max Brunsfeld and GitHub |
 | go.etcd.io/bbolt | v1.5.0 | MIT | Copyright (c) 2013 Ben Johnson |
 | golang.org/x/sys | v0.45.0 | BSD-3-Clause | Copyright 2009 The Go Authors |

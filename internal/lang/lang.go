@@ -13,6 +13,7 @@ import (
 	"github.com/sopranoworks/giraffe/internal/lang/exclude"
 	"github.com/sopranoworks/giraffe/internal/lang/file"
 	"github.com/sopranoworks/giraffe/internal/lang/golang"
+	"github.com/sopranoworks/giraffe/internal/lang/scala"
 	"github.com/sopranoworks/giraffe/internal/lang/typescript"
 	"github.com/sopranoworks/giraffe/internal/scanner"
 )
@@ -77,6 +78,8 @@ var extractionModules = []module{
 			}
 			return "typescript"
 		}},
+	{name: "scala", extract: scala.Extract,
+		extensions: scala.Extensions, languageID: func(string) string { return "scala" }},
 }
 
 // LanguageIDs maps every extension a language module claims to its LSP

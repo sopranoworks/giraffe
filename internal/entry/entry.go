@@ -71,6 +71,28 @@ type Entry struct {
 
 	Position []Position // language position; nil for files with no language structure
 
+	// Owner is the path of the types a declaration is nested in,
+	// outermost first, joined by "." ("Outer.Inner"), for a language
+	// module that reads nested types (Scala); "" for a
+	// top-level declaration and for a module that does not set it,
+	// whose owner, when it has one, is its second Position pair.
+	Owner string
+	// Signature is the declaration up to its body — modifiers, name,
+	// type and value parameters, result type, extends clause — with
+	// comments and annotations dropped and whitespace normalised,
+	// so two revisions of a declaration compare equal
+	// when only its layout changed. "" for a module that does not set it.
+	Signature string
+	// Params is the declaration's parameter types, one parenthesised
+	// list per parameter list, whitespace removed — "(Int,String)" then
+	// "(ExecutionContext)" for two lists: what tells overloads of one
+	// name apart. "" for a declaration with no list.
+	Params string
+	// Extends is the types a declaration names as its parents — Scala's
+	// extends and with — each written as Signature writes a type.
+	// Nil when it names none.
+	Extends []string
+
 	// Size is the file's byte size on disk, and DeclCount the number of
 	// declarations extracted from it (0 when no language module found
 	// any). Both are facts about the *file*, not the declaration, so

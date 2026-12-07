@@ -46,7 +46,7 @@ const storeFilename = "store.bolt"
 // A change in what an encoded field means is a change of shape too: an
 // index that decoded fine but held ranges computed the old way would
 // keep them for every file that has not changed since.
-const schemaVersion = "13" // 3: EndLine joined the entry encoding; 4: Line starts at the doc comment; 5: DocText joined it; 6: Test joined it; 7: the calls and callers buckets; 8: Call.Text and Call.In; 9: callers keyed by name and path; 10: Call.Use; 12: uses kept only under constants and variables, its own store beside 10 and 11; 13: a nested project is named by its path
+const schemaVersion = "14" // 3: EndLine joined the entry encoding; 4: Line starts at the doc comment; 5: DocText joined it; 6: Test joined it; 7: the calls and callers buckets; 8: Call.Text and Call.In; 9: callers keyed by name and path; 10: Call.Use; 12: uses kept only under constants and variables, its own store beside 10 and 11; 13: a nested project is named by its path; 14: Owner, Signature, Params and Extends
 
 var (
 	bucketMeta         = []byte("meta")
@@ -1311,14 +1311,18 @@ func encodeEntry(e entry.Entry) []byte {
 		// them into spaces, and a result prints one of its lines.
 		strings.ReplaceAll(strings.ReplaceAll(e.DocText, "\t", " "), "\n", "\x1f"),
 		encodeBool(e.Test),
+		sanitize(e.Owner),
+		sanitize(e.Signature),
+		sanitize(e.Params),
+		sanitize(strings.Join(e.Extends, "\x1f")),
 	}
 	return []byte(strings.Join(fields, "\t"))
 }
 
 func decodeEntry(v []byte) (entry.Entry, error) {
 	fields := strings.Split(string(v), "\t")
-	if len(fields) != 17 {
-		return entry.Entry{}, fmt.Errorf("expected 17 tab-separated fields, got %d", len(fields))
+	if len(fields) != 21 {
+		return entry.Entry{}, fmt.Errorf("expected 21 tab-separated fields, got %d", len(fields))
 	}
 	size, err1 := strconv.ParseInt(fields[10], 10, 64)
 	declCount, err2 := strconv.Atoi(fields[11])
@@ -1345,5 +1349,17 @@ func decodeEntry(v []byte) (entry.Entry, error) {
 		EndLine:   endLine,
 		DocText:   strings.ReplaceAll(fields[15], "\x1f", "\n"),
 		Test:      fields[16] == "1",
+		Owner:     fields[17],
+		Signature: fields[18],
+		Params:    fields[19],
+		Extends:   splitNonEmpty(fields[20], "\x1f"),
 	}, nil
+}
+
+// splitNonEmpty is strings.Split, except that "" is no element at all.
+func splitNonEmpty(s, sep string) []string {
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, sep)
 }

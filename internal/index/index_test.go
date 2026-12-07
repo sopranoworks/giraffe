@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	bolt "go.etcd.io/bbolt"
@@ -453,5 +454,20 @@ func TestStore_Reaches(t *testing.T) {
 	}
 	if _, ok := got["Only"]; ok {
 		t.Errorf("a name only a test calls is in Reaches: %+v", got["Only"])
+	}
+}
+
+// Owner, Signature, Params and Extends round-trip.
+func TestEncodeEntry_SignatureRoundTrips(t *testing.T) {
+	e := entry.Entry{Path: "A.scala", Name: "f", Kind: "def", Owner: "A.B", Signature: "def f(x: Int): Unit", Params: "(Int)", Extends: []string{"X", "Y[Z]"}}
+	got, err := decodeEntry(encodeEntry(e))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Owner != e.Owner || got.Signature != e.Signature || got.Params != e.Params || strings.Join(got.Extends, "|") != "X|Y[Z]" {
+		t.Errorf("got %+v", got)
+	}
+	if got, _ := decodeEntry(encodeEntry(entry.Entry{Name: "g"})); got.Extends != nil {
+		t.Errorf("no parents decodes as nil, got %q", got.Extends)
 	}
 }
