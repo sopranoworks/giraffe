@@ -7,8 +7,8 @@ import (
 )
 
 // TestExtract_ClaimsADeniedExtension (moved from
-// scanner_test.go's former TestList_DeniesBinaryExtensions_...
-// ): a binary/archive extension is claimed —
+// scanner_test.go's former TestList_DeniesBinaryExtensions_...):
+// a binary/archive extension is claimed —
 // handled=true, no entries — decided from the path alone.
 func TestExtract_ClaimsADeniedExtension(t *testing.T) {
 	f := scanner.WithContent("logo.png", []byte("\x89PNG"))
@@ -54,11 +54,11 @@ func TestExtract_DeclinesAKnownExtensionlessFile(t *testing.T) {
 	}
 }
 
-// TestExtract_OperatorAssignmentOverridesTheDenyList
-// : an ext:<x> lang:<y> assignment for a denied extension makes this
+// TestExtract_OperatorAssignmentOverridesTheDenyList:
+// an ext:<x> lang:<y> assignment for a denied extension makes this
 // module decline instead of claiming it, so a later module (in
 // practice file.Extract) still produces a labelled entry — restoring
-// the override capability  dropped, via the assignments route
+// the override capability that was dropped, via the assignments route
 // rather than a scanner.Pattern one.
 func TestExtract_OperatorAssignmentOverridesTheDenyList(t *testing.T) {
 	f := scanner.WithContent("logo.png", []byte("\x89PNG"))
@@ -80,8 +80,8 @@ func TestExtract_UnrelatedAssignmentDoesNotOverride(t *testing.T) {
 	}
 }
 
-// TestExtract_IndexOnlyAssignmentOverridesTheDenyList
-// : an assignment present with an empty value — "ext:<x>" alone,
+// TestExtract_IndexOnlyAssignmentOverridesTheDenyList:
+// an assignment present with an empty value — "ext:<x>" alone,
 // index this extension, no language claim — overrides the deny list
 // exactly like a labelled one, since the check is presence in the
 // map, not a non-empty value.

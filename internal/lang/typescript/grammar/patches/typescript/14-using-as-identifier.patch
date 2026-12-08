@@ -10,7 +10,7 @@ index 230c39c..f283408 100644
      ]),
  
      conflicts: ($, previous) => previous.concat([
-+      [$.primary_expression, $.using_declaration], // : `using` as an identifier
++      [$.primary_expression, $.using_declaration], // `using` as an identifier
        [$.call_expression, $.instantiation_expression, $.binary_expression],
        [$.call_expression, $.instantiation_expression, $.binary_expression, $.unary_expression],
        [$.call_expression, $.instantiation_expression, $.binary_expression, $.update_expression],

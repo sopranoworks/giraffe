@@ -7,8 +7,8 @@ import (
 	"github.com/sopranoworks/giraffe/internal/scanner"
 )
 
-// TestExtract_AlwaysHandlesAndNeverReadsContent
-// : the generic module always claims the file — and,
+// TestExtract_AlwaysHandlesAndNeverReadsContent:
+// the generic module always claims the file — and,
 // since it never calls f.Content(), a path that does not exist on disk
 // still succeeds without error, proving no read was attempted.
 func TestExtract_AlwaysHandlesAndNeverReadsContent(t *testing.T) {

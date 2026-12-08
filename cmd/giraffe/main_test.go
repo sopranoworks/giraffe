@@ -10,7 +10,7 @@ import (
 	"github.com/sopranoworks/giraffe/internal/query"
 )
 
-// TestParseOptions_Page (replacing  --offset;
+// TestParseOptions_Page (replacing --offset;
 // before the subcommand): --page parses as a positive
 // integer, defaults to 1 when absent, and rejects a missing, zero,
 // negative, or non-numeric value the same way --query rejects a
@@ -164,11 +164,11 @@ func TestCommandLine(t *testing.T) {
 	}
 }
 
-// TestHelpText_StaysSmall (from ): the help is read
+// TestHelpText_StaysSmall: the help is read
 // once by every caller and then re-read on every later turn of theirs;
 // it is bounded the way a result page is, so that explaining the tool
-// never costs more than one answer from it. It states the grammar
-// : every option, before find; every argument after find
+// never costs more than one answer from it. It states the grammar:
+// every option, before find; every argument after find
 // a word; prepare; and what the range on a result line is for, and
 // that callers: is where a name is called, and the map's line, so the
 // limit is 1150.
@@ -197,7 +197,7 @@ func TestHelpText_NamesEveryCommand(t *testing.T) {
 	}
 }
 
-// the directory a word of the call names — a segment
+// The directory a word of the call names — a segment
 // containing the word — gets its own block; the most populous such
 // directory when several; none when no word names one or the call
 // already narrows by path:.
@@ -214,7 +214,7 @@ func TestWordDir(t *testing.T) {
 	}
 }
 
-// a word only text can hold is looked for in the files'
+// A word only text can hold is looked for in the files'
 // text whatever it matched; a word that could be a name is not.
 func TestNameLike(t *testing.T) {
 	for w, want := range map[string]bool{"Ship": true, "parcels_full": true, "parcels-full": false, `"x"`: false, "a.b": false} {
@@ -385,8 +385,7 @@ func TestFindWords(t *testing.T) {
 	}
 }
 
-// TestFind_UsesImplementersAndFiles:
-// a constant's
+// TestFind_UsesImplementersAndFiles: three things — a constant's
 // uses in its own package, what implements an interface, whether a
 // file of that name is there at all — are on the page.
 func TestFind_UsesImplementersAndFiles(t *testing.T) {

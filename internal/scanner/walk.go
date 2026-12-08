@@ -25,8 +25,8 @@ func HasGitDir(root string) bool {
 }
 
 // WalkCache is Walk's own incremental state, opaque to every caller but
-// this package — persisted across invocations by index.Refresh (
-// no resident process, so a directory's mtime is only useful to the
+// this package — persisted across invocations by index.Refresh
+// (no resident process, so a directory's mtime is only useful to the
 // next call if it is written down). The zero value is a valid "nothing
 // known yet" cache: Walk treats every directory as
 // unseen and reads it fresh.
@@ -51,8 +51,8 @@ type WalkDirEntry struct {
 
 // Walk resolves every regular file (and symlink — never followed, so a
 // symlink to a directory cannot create a cycle) under root by reading
-// the directory tree directly, rather than asking git.  own
-// mechanism for a root with no .git of its own, reused by  for
+// the directory tree directly, rather than asking git. It is the
+// mechanism for a root with no .git of its own, reused for
 // the untracked half of an ordinary git repository via the same
 // recursion: "one walker, two callers".
 //
@@ -71,7 +71,7 @@ type WalkDirEntry struct {
 // every one of its subdirectories is still walked the same way:
 // recursion does not stop at an unchanged parent, because a change
 // three levels down only moves that directory's own mtime, never an
-// ancestor's ( own worked example). This is what makes the
+// ancestor's. This is what makes the
 // cache sound rather than merely fast: it is keyed on exactly the fact
 // that changes when a directory's own entries do (POSIX updates a
 // directory's mtime on any add, remove, or rename within it), not on a
@@ -82,7 +82,7 @@ type WalkDirEntry struct {
 // index/enum.go's existingMarkers must for the tracked half's own
 // HEAD-adjacent cache.
 //
-// What this misses, named per  own requirement:
+// What this misses:
 //   - mtime granularity: two changes inside one directory closer
 //     together than the filesystem clock can distinguish look like one
 //     write. Nothing is lost — every file either change touched is
@@ -228,10 +228,10 @@ func walkDir(ctx context.Context, absRoot, relDir string, ancestorRules []Gitign
 // this point (rules, built up in walkDir). Never scope.Exclude
 // (.giraffe/exclude) — that stays a post-hoc filter only, applied in
 // FilterWalked: a negated pattern there can reach back into an
-// otherwise-excluded directory to re-include one specific path (
-// own reasoning, unchanged), and pruning during the walk itself would
+// otherwise-excluded directory to re-include one specific path, and
+// pruning during the walk itself would
 // make that path permanently unreachable regardless — a silent "does
-// not exist"  rules out everywhere.
+// not exist", ruled out everywhere.
 //
 // .gitignore's own negation has no equivalent need here — verified
 // against real git with `git check-ignore -v` against a fixture
@@ -239,14 +239,13 @@ func walkDir(ctx context.Context, absRoot, relDir string, ancestorRules []Gitign
 // ignored, because real git itself cannot re-include a path whose
 // parent directory is excluded. Pruning by a .gitignore-sourced rule
 // therefore never diverges from what git itself would already do;
-// only .giraffe/exclude's own, more permissive negation ( own
-// discovery) needs the deferred, post-hoc treatment.
+// only .giraffe/exclude's own, more permissive negation needs the
+// deferred, post-hoc treatment.
 //
 // boundaries is every submodule root found so far, on the way down to
 // childRel — sufficient for included's own crossesBoundary check
 // (scanner.go), which only ever needs to know about a boundary at or
-// above the path being decided, never one still undiscovered below it
-// .
+// above the path being decided, never one still undiscovered below it.
 func prunes(childRel string, rules []GitignoreRule, boundaries []string) bool {
 	return !included(childRel, rules, true, boundaries)
 }

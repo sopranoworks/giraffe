@@ -8,8 +8,10 @@ import (
 	"testing"
 )
 
-// TestParsePattern_MatchesGitCheckIgnore
-// Every candidate below is a
+// TestParsePattern_MatchesGitCheckIgnore:
+// "git check-ignore -v gives the reference answer
+// per path. Compare your parser against it over a real corpus, path by
+// path, and keep the comparison as a test." Every candidate below is a
 // real file or directory on disk, under a real .gitignore exercising
 // every construct ParsePattern implements (bare and anchored patterns,
 // directory-only patterns and the file/directory distinction, negation,
@@ -19,12 +21,12 @@ import (
 // applied to the exact same rule set, parsed by the exact same
 // ParsePattern this package uses for every other .gitignore file.
 //
-// Extended, : a second block below adds a nested
+// Extended: a second block below adds a nested
 // repository ("vendor") with its own .gitignore, and compares
 // included's boundary-aware answer against `git -C vendor check-ignore`
 // — the reference for "a submodule is a gitignore boundary" (git's own
-// rule, confirmed against a real submodule fixture): the outer .gitignore's patterns must not reach inside
-// it, and the reverse.
+// rule, confirmed against a real submodule fixture): the outer
+// .gitignore's patterns must not reach inside it, and the reverse.
 func TestParsePattern_MatchesGitCheckIgnore(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not available")

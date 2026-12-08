@@ -7,7 +7,7 @@ import (
 	"github.com/sopranoworks/giraffe/internal/index"
 )
 
-// two configured roots with the same project name no
+// Two configured roots with the same project name no
 // longer stop the build; the later one is named by its parent
 // directories, and ## warnings says so.
 func TestRootLabels_SameNameRootsAreQualified(t *testing.T) {

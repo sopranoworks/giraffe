@@ -1,6 +1,6 @@
 // Package entry defines the one abstraction giraffe is built around: the
-// type that represents a single index entry
-// . Every language module's contract is "produce values of this type";
+// type that represents a single index entry.
+// Every language module's contract is "produce values of this type";
 // the type's fields, the attributes printed in a result line, and the
 // attribute names --query accepts are one vocabulary with one definition.
 package entry
@@ -41,15 +41,14 @@ type Entry struct {
 	Ext string
 
 	// Lang is the language's own name ("go", "c++", "python", unmapped
-	// per  — the same treatment kind and scope already get), present
+	// — the same treatment kind and scope already get), present
 	// only when it is known: a registered extractor's own name, or an
 	// assignment the operator wrote (index.LoadExtensions — its own
-	// file since , .giraffe/exclude before it
-	//).
-	// "" when neither applies — not a placeholder value.  shipped
-	// "none" as a placeholder;  withdrew it, since it delivered
+	// file now, .giraffe/exclude before it).
+	// "" when neither applies — not a placeholder value. An earlier
+	// version shipped "none" as a placeholder and withdrew it, since it delivered
 	// neither visibility nor a narrowing axis. Absence is itself
-	// information, the convention  already uses for a missing
+	// information, the convention already used for a missing
 	// language position.
 	Lang string
 
@@ -61,7 +60,7 @@ type Entry struct {
 	Scope string
 
 	// Exported reports whether the declaration is referenceable from
-	// outside its own module — the boolean judgement  requires
+	// outside its own module — the boolean judgement required
 	// in place of matching Scope against a fixed value. query.Search
 	// uses it, not Scope, to decide cross-project visibility and
 	// ranking, so a second language's different visibility vocabulary
@@ -110,16 +109,16 @@ type Entry struct {
 	// any). Both are facts about the *file*, not the declaration, so
 	// they are only ever meaningful on a Kind==KindFile entry — a
 	// caller deciding whether to open a file directly or narrow it
-	// first (with --query, or with grep) wants exactly this
-	//. Size prints on every file result
-	//; DeclCount only when it discriminates.
+	// first (with --query, or with grep) wants exactly this.
+	// Size prints on every file result;
+	// DeclCount only when it discriminates.
 	// Left zero-valued on declaration entries; nothing reads them there.
 	Size      int64
 	DeclCount int
 
 	// Line is the 1-based source line the declaration's range starts
 	// at: its doc comment's first line when it has one directly above
-	// it, else the declaration's own line ( had the
+	// it, else the declaration's own line (an earlier version had the
 	// range start at the declaration). LineText is the declaration's
 	// own line's text, trimmed of surrounding whitespace
 	// — the signature, never the doc,
@@ -139,9 +138,8 @@ type Entry struct {
 	// it is the declaration's whole extent, doc included, absolute
 	// within Path — a member's range lies inside its owner's but is not
 	// expressed relative to it — so a caller hands the two numbers to
-	// `sed -n 'A,Bp'` with no arithmetic.  asked for the line and
-	// its text and dropped the end;
-	// because a start line alone cannot aim sed. Zero, like Line,
+	// `sed -n 'A,Bp'` with no arithmetic: a start line alone cannot
+	// aim sed. Zero, like Line,
 	// on a file entry.
 	EndLine int
 
@@ -149,12 +147,12 @@ type Entry struct {
 	// file — a language module's own judgement, the way Exported is
 	// (Go's "_test.go" convention). False is the
 	// default and the common case, printed as test:true only when true
-	// ( absence-is-information rule). Test files are indexed like
+	// (the absence-is-information rule). Test files are indexed like
 	// any other file; this is the fact that lets a caller tell the two
 	// apart without knowing a language's own naming convention.
 	Test bool
-	// Callers is where this declaration's name is called from
-	//: every Call in the index whose Name is this entry's, ordered
+	// Callers is where this declaration's name is called from:
+	// every Call in the index whose Name is this entry's, ordered
 	// by query for the reader, closest evidence first. A fact about the
 	// name, not the declaration — matching is by name alone, never by
 	// resolved type, so a same-named method on another receiver is
@@ -165,15 +163,14 @@ type Entry struct {
 	// by the index under the name and attached at query time, so a
 	// change to A never rewrites B's entries. Nil when nothing
 	// calls the name, or for a file entry — absence, as everywhere here.
-	// Since  it holds only the sites attributed to this
+	// It holds only the sites attributed to this
 	// declaration (query.attributeCallers); CallersElsewhere counts the
 	// name's other sites, which are not this declaration's to show.
 	Callers []Call
 	// CallersElsewhere is how many of the name's call sites were not
 	// attributed to this declaration: a site qualified
 	// by something else, in another directory, when the index declares
-	// the name more than once.
-	// printing five of them said
+	// the name more than once; printing five of them said
 	// nothing about the declaration under them. Display only, like
 	// Callers; 0 when every site is this declaration's own.
 	CallersElsewhere int
@@ -188,10 +185,10 @@ type Entry struct {
 	// Matched by method names alone, like Callers; display only,
 	// attached at query time; nil for anything else.
 	Implementers []Entry
-	// Calls holds the declarations this entry's body calls
-	//: each name the body calls that the index declares, resolved
+	// Calls holds the declarations this entry's body calls:
+	// each name the body calls that the index declares, resolved
 	// to the declaration the call reaches (query.calleesOf), in the
-	// order the body first calls them, a bounded few. It is
+	// order the body first calls them, a bounded few,
 	// put on the page before the body is opened.
 	// Attached at query time from the file's own call sites (Call.In),
 	// like Callers; nil for a file entry, or a body that calls nothing
@@ -203,7 +200,7 @@ type Entry struct {
 	CallsMore int
 	// Foreign marks an entry from a root other than the invocation's own
 	// (query.Foreign stamps it): the one place
-	// hiding of unexported declarations still applies. Within the home
+	// where hiding of unexported declarations still applies. Within the home
 	// root nothing is hidden — a repository holding several modules is
 	// one codebase to whoever searches it. Display and search state
 	// only, never stored.
@@ -212,8 +209,8 @@ type Entry struct {
 
 // Call is one call site: the place in Path, at Line, where Name is
 // called. Via is the identifier the call is qualified
-// by, when it has one — the last name before the dot
-// — the one fact a
+// by, when it has one — the last name before the dot —
+// the one fact a
 // call site carries about what it calls, recorded so a reader shown a
 // bounded list gets the sites that name the declaration's own type
 // first (query.orderCallers). A language module produces these
@@ -232,17 +229,17 @@ type Call struct {
 	// tests are indexed too, and a call from one is listed
 	// after every call from the code.
 	Test bool
-	// Text is the call's own line, trimmed of surrounding whitespace
+	// Text is the call's own line, trimmed of surrounding whitespace,
 	// printed instead of re-derived. The line the
 	// call's parenthesis is on, not the whole call expression.
 	Text string
 	// In names the declaration the call is inside - a method as
-	// Type.Name, a function as Name, "" at package level
-	//: who calls, which is the question a call site answers
+	// Type.Name, a function as Name, "" at package level:
+	// who calls, which is the question a call site answers
 	// and a reader otherwise opens the file to learn.
 	In string
-	// Use is a site where the name is selected but not called
-	//: a field read or set, its address taken, a
+	// Use is a site where the name is selected but not called:
+	// a field read or set, its address taken, a
 	// package's name referred to. A function's sites are its calls; a
 	// field's are its uses, and where a name is both, a page lists
 	// calls under callers: and uses under uses:.
@@ -268,7 +265,7 @@ func (c Call) Place() string {
 // LineRange is the one value the line attribute carries — printed on a
 // result line as line:<LineRange>, and what --query line:<value>
 // compares against — so what a caller copies from an answer is what
-// the filter matches ( paste-ready rule, kept over a value that
+// the filter matches (the paste-ready rule, kept over a value that
 // is no longer a single number). "17-62" for a declaration spanning
 // lines 17 to 62 (doc included), "19" for an undocumented one that
 // fits on its line, "" for an entry that addresses no line at all (a
@@ -297,9 +294,9 @@ type Position struct {
 // search target addressed by its own name, not by any declaration
 // inside it, so every language module that handles a file needs this
 // same construction — the golang module for the file it parses, and
-// the generic module for a file no other module claims (
-// "the generic module ... is not a fallback mechanism, not a
-// special case ... a language module like any other"). lang is the
+// the generic module for a file no other module claims (it is
+// not a fallback mechanism, not a special case, but a language module
+// like any other). lang is the
 // value this file's own Lang attribute should carry ("" for none —
 // absence, not a placeholder). Size and DeclCount are left
 // zero; index.Refresh fills them in from facts only it has (the
@@ -322,7 +319,7 @@ func FileEntry(filePath, project, lang string) Entry {
 // KindFile is the Kind value for an entry representing a file itself,
 // not a declaration inside it (a file name resists naming
 // drift better than a symbol name, and is a search target of its own).
-// A common constant, not a language-specific one like Scope's values
-// : every language module's files can produce one the same
+// A common constant, not a language-specific one like Scope's values:
+// every language module's files can produce one the same
 // way, via the scanner's own file list, not per-language judgement.
 const KindFile = "file"

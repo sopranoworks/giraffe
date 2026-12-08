@@ -1,0 +1,79 @@
+[
+	{
+		"Path": "boundaries.ts",
+		"Decls": [
+			"[\"const\",\"re\",\"3-4\",\"export const re = /ab+c\\\\/{/gi, ratio = total / count / 2\",\"exported\",true,false,\"module=.\",\"A regex and a division on one line.\"]",
+			"[\"const\",\"ratio\",\"3-4\",\"export const re = /ab+c\\\\/{/gi, ratio = total / count / 2\",\"exported\",true,false,\"module=.\",\"A regex and a division on one line.\"]",
+			"[\"const\",\"tpl\",\"6\",\"export const tpl = `a ${b ? `nested ${c}` : '}'} {` + \\\"}\\\" + '{'\",\"exported\",true,false,\"module=.\",\"\"]",
+			"[\"const\",\"brace\",\"7\",\"const brace = '{' // { a comment with a brace }\",\"module\",false,false,\"module=.\",\"\"]",
+			"[\"const\",\"after\",\"8\",\"/* block comment with } */ export const after = 1\",\"exported\",true,false,\"module=.\",\"\"]",
+			"[\"const\",\"f\",\"10-11\",\"export const f = (a: number = defaults(1, [2, 3]), b?: Map\\u003cstring, () =\\u003e void\\u003e): Promise\\u003cArray\\u003cArray\\u003cnumber\\u003e\\u003e\\u003e =\\u003e\",\"exported\",true,false,\"module=.\",\"\"]",
+			"[\"const\",\"g\",\"12\",\"export const g = \\u003cT,\\u003e(x: T): x is T =\\u003e !!x\",\"exported\",true,false,\"module=.\",\"\"]",
+			"[\"const\",\"obj\",\"13\",\"export const obj = { get v() { return 1 }, m(): void {}, [Symbol.iterator]: function* () {} } satisfies Iter\",\"exported\",true,false,\"module=.\",\"\"]",
+			"[\"const\",\"asConst\",\"14\",\"export const asConst = ['a', 'b'] as const\",\"exported\",true,false,\"module=.\",\"\"]",
+			"[\"const\",\"nonNull\",\"15\",\"export const nonNull = maybe!.value! / 2\",\"exported\",true,false,\"module=.\",\"\"]",
+			"[\"let\",\"chained\",\"16\",\"export let chained = a?.b?.[c]?.(d).export.default\",\"exported\",true,false,\"module=.\",\"\"]",
+			"[\"var\",\"loop\",\"17\",\"export var loop = () =\\u003e { for (let i = 0; i \\u003c n; i++) { if (i \\u003e 2 \\u0026\\u0026 i \\u003e\\u003e 1) continue } }\",\"exported\",true,false,\"module=.\",\"\"]",
+			"[\"enum\",\"Bits\",\"19\",\"enum Bits { A = 1 \\u003c\\u003c 0, B = 1 \\u003c\\u003c 1, AB = A | B, Len = \\\"abc\\\".length, Neg = -1 }\",\"module\",false,false,\"module=.\",\"\"]",
+			"[\"member\",\"A\",\"19\",\"enum Bits { A = 1 \\u003c\\u003c 0, B = 1 \\u003c\\u003c 1, AB = A | B, Len = \\\"abc\\\".length, Neg = -1 }\",\"public\",false,false,\"module=.;enum=Bits\",\"\"]",
+			"[\"member\",\"B\",\"19\",\"enum Bits { A = 1 \\u003c\\u003c 0, B = 1 \\u003c\\u003c 1, AB = A | B, Len = \\\"abc\\\".length, Neg = -1 }\",\"public\",false,false,\"module=.;enum=Bits\",\"\"]",
+			"[\"member\",\"AB\",\"19\",\"enum Bits { A = 1 \\u003c\\u003c 0, B = 1 \\u003c\\u003c 1, AB = A | B, Len = \\\"abc\\\".length, Neg = -1 }\",\"public\",false,false,\"module=.;enum=Bits\",\"\"]",
+			"[\"member\",\"Len\",\"19\",\"enum Bits { A = 1 \\u003c\\u003c 0, B = 1 \\u003c\\u003c 1, AB = A | B, Len = \\\"abc\\\".length, Neg = -1 }\",\"public\",false,false,\"module=.;enum=Bits\",\"\"]",
+			"[\"member\",\"Neg\",\"19\",\"enum Bits { A = 1 \\u003c\\u003c 0, B = 1 \\u003c\\u003c 1, AB = A | B, Len = \\\"abc\\\".length, Neg = -1 }\",\"public\",false,false,\"module=.;enum=Bits\",\"\"]",
+			"[\"class\",\"Shape\",\"21-38\",\"export abstract class Shape\\u003cT extends object = {}\\u003e extends Base\\u003cT\\u003e implements HasArea, HasName {\",\"exported\",true,false,\"module=.\",\"\"]",
+			"[\"property\",\"registry\",\"22\",\"static readonly registry = new Map\\u003cstring, Shape\\u003cany\\u003e\\u003e()\",\"public\",true,false,\"module=.;class=Shape\",\"\"]",
+			"[\"property\",\"cache\",\"23\",\"private cache: { [k: string]: number } = {}\",\"private\",false,false,\"module=.;class=Shape\",\"\"]",
+			"[\"method\",\"area\",\"24\",\"protected abstract area(): number\",\"protected\",false,false,\"module=.;class=Shape\",\"\"]",
+			"[\"property\",\"kind\",\"25\",\"declare readonly kind: 'shape'\",\"public\",true,false,\"module=.;class=Shape\",\"\"]",
+			"[\"property\",\"size\",\"26\",\"@observable() accessor size = 1\",\"public\",true,false,\"module=.;class=Shape\",\"\"]",
+			"[\"method\",\"resize\",\"27-29\",\"@debounce(100, { leading: true }) resize(w: number, h = w * 2): void {\",\"public\",true,false,\"module=.;class=Shape\",\"\"]",
+			"[\"accessor\",\"name\",\"31\",\"get name(): string { return this.#name }\",\"public\",true,false,\"module=.;class=Shape\",\"\"]",
+			"[\"accessor\",\"name\",\"32\",\"set name(v) { this.#name = v }\",\"public\",true,false,\"module=.;class=Shape\",\"\"]",
+			"[\"property\",\"#name\",\"33\",\"#name = ''\",\"private\",false,false,\"module=.;class=Shape\",\"\"]",
+			"[\"property\",\"handler\",\"34\",\"handler = (e: Event): void =\\u003e { this.emit('x', e) }\",\"public\",true,false,\"module=.;class=Shape\",\"\"]",
+			"[\"constructor\",\"constructor\",\"35-37\",\"constructor(private readonly svc: Service, @inject(TOKEN) public other?: Other) {\",\"public\",true,false,\"module=.;class=Shape\",\"\"]",
+			"[\"interface\",\"Callable\",\"40-48\",\"export interface Callable\\u003cT\\u003e {\",\"exported\",true,false,\"module=.\",\"\"]",
+			"[\"method\",\"method\",\"45\",\"method?\\u003cV extends keyof T\\u003e(k: V): T[V]\",\"public\",true,false,\"module=.;interface=Callable\",\"\"]",
+			"[\"property\",\"in\",\"46\",\"in: 'query' | 'header'\",\"public\",true,false,\"module=.;interface=Callable\",\"\"]",
+			"[\"property\",\"prop\",\"47\",\"prop: { nested: (a: string) =\\u003e { deep: boolean } }\",\"public\",true,false,\"module=.;interface=Callable\",\"\"]",
+			"[\"type\",\"Mapped\",\"50\",\"export type Mapped\\u003cT\\u003e = { readonly [K in keyof T]?: T[K] extends Function ? never : T[K] }\",\"exported\",true,false,\"module=.\",\"\"]",
+			"[\"type\",\"Cond\",\"51\",\"export type Cond\\u003cT\\u003e = T extends string ? 'str' : T extends number ? 'num' : never\",\"exported\",true,false,\"module=.\",\"\"]",
+			"[\"type\",\"Fn\",\"52\",\"export type Fn = new (...args: any[]) =\\u003e object\",\"exported\",true,false,\"module=.\",\"\"]",
+			"[\"function\",\"overloaded\",\"54-58\",\"export function overloaded(a: string): string\",\"exported\",true,false,\"module=.\",\"\"]",
+			"[\"namespace\",\"Outer.Inner\",\"60-63\",\"export declare namespace Outer.Inner {\",\"exported\",true,false,\"module=.\",\"\"]",
+			"[\"function\",\"deep\",\"61\",\"function deep(): void\",\"exported\",true,false,\"module=.;namespace=Outer.Inner\",\"\"]",
+			"[\"const\",\"value\",\"62\",\"const value: number\",\"exported\",true,false,\"module=.;namespace=Outer.Inner\",\"\"]",
+			"[\"interface\",\"Window\",\"66\",\"interface Window { giraffe: unknown }\",\"exported\",true,false,\"module=.\",\"\"]",
+			"[\"property\",\"giraffe\",\"66\",\"interface Window { giraffe: unknown }\",\"public\",true,false,\"module=.;interface=Window\",\"\"]",
+			"[\"const\",\"last\",\"72\",\"export const last = (() =\\u003e 1)()\",\"exported\",true,false,\"module=.\",\"\"]"
+		],
+		"Calls": [
+			"[10,\"defaults\",\"\",\"f\",false,false,\"export const f = (a: number = defaults(1, [2, 3]), b?: Map\\u003cstring, () =\\u003e void\\u003e): Promise\\u003cArray\\u003cArray\\u003cnumber\\u003e\\u003e\\u003e =\\u003e\"]",
+			"[11,\"compute\",\"\",\"f\",false,false,\"compute(a)\"]",
+			"[22,\"Map\",\"\",\"Shape.registry\",false,false,\"static readonly registry = new Map\\u003cstring, Shape\\u003cany\\u003e\\u003e()\"]",
+			"[26,\"observable\",\"\",\"Shape.size\",false,false,\"@observable() accessor size = 1\"]",
+			"[27,\"debounce\",\"\",\"Shape.resize\",false,false,\"@debounce(100, { leading: true }) resize(w: number, h = w * 2): void {\"]",
+			"[27,\"resize\",\"\",\"Shape.resize\",false,false,\"@debounce(100, { leading: true }) resize(w: number, h = w * 2): void {\"]",
+			"[34,\"emit\",\"this\",\"Shape.handler\",false,false,\"handler = (e: Event): void =\\u003e { this.emit('x', e) }\"]",
+			"[35,\"inject\",\"\",\"Shape.constructor\",false,false,\"constructor(private readonly svc: Service, @inject(TOKEN) public other?: Other) {\"]",
+			"[41,\"T\",\"\",\"\",false,false,\"(x: T): T\"]"
+		]
+	},
+	{
+		"Path": "boundaries.tsx",
+		"Decls": [
+			"[\"function\",\"App\",\"4-14\",\"export function App({ title, items }: { title: string; items: string[] }) {\",\"exported\",true,false,\"module=.\",\"\"]",
+			"[\"const\",\"Generic\",\"16\",\"export const Generic = \\u003cT,\\u003e(x: T) =\\u003e \\u003cspan\\u003e{String(x)}\\u003c/span\\u003e\",\"exported\",true,false,\"module=.\",\"\"]",
+			"[\"const\",\"less\",\"17\",\"export const less = a \\u003c b \\u0026\\u0026 c \\u003e d\",\"exported\",true,false,\"module=.\",\"\"]",
+			"[\"class\",\"Widget\",\"18-22\",\"export class Widget extends React.Component\\u003cProps, State\\u003e {\",\"exported\",true,false,\"module=.\",\"\"]",
+			"[\"method\",\"render\",\"19-21\",\"render() {\",\"public\",true,false,\"module=.;class=Widget\",\"\"]",
+			"[\"const\",\"last\",\"23\",\"export const last = 1\",\"exported\",true,false,\"module=.\",\"\"]"
+		],
+		"Calls": [
+			"[5,\"useRef\",\"React\",\"App\",false,false,\"const ref = React.useRef\\u003cHTMLDivElement\\u003e(null)\"]",
+			"[7,\"go\",\"\",\"App\",false,false,\"\\u003cdiv className=\\\"a\\\" data-x='b' onClick={() =\\u003e go(1)} ref={ref}\\u003e\"]",
+			"[9,\"map\",\"items\",\"App\",false,false,\"\\u003c\\u003e{items.map((i) =\\u003e \\u003cItem key={i} label={`${i}`} /\\u003e)}\\u003c/\\u003e\"]",
+			"[16,\"String\",\"\",\"Generic\",false,false,\"export const Generic = \\u003cT,\\u003e(x: T) =\\u003e \\u003cspan\\u003e{String(x)}\\u003c/span\\u003e\"]"
+		]
+	}
+]

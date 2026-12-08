@@ -1,15 +1,15 @@
-// store.go holds the bbolt-backed persistent form
-// : entries read through mmap rather than decoded into a
+// store.go holds the bbolt-backed persistent form:
+// entries read through mmap rather than decoded into a
 // process-resident structure on every invocation, a name-trigram posting
 // list so Search's name-based tiers narrow without visiting every entry,
 // and the extraction cache (files) and enumeration cache (enum) kept as
 // buckets in the same file rather than separate text files. Schema version
 // lives in one bucket; any mismatch — including a file that does not open
 // as a valid bbolt database at all — means discard and rebuild, never
-// migrate (unchanged by ).
+// migrate.
 //
-// commit, below, is the one place anything is written:
-// made it differential — a write transaction touches only the paths a
+// commit, below, is the one place anything is written, and it is
+// differential — a write transaction touches only the paths a
 // caller names as changed or deleted, never the whole store — with the
 // very first build of a store expressed as the same call, not a
 // separate path (see commit's own comment).
@@ -33,7 +33,7 @@ import (
 )
 
 // storeFilename replaces the two text files (cache/entries, cache/enum)
-// and earlier left behind; one file, one schema-version
+// earlier versions left behind; one file, one schema-version
 // check, one discard-and-rebuild path.
 const storeFilename = "store.bolt"
 
@@ -401,8 +401,8 @@ func (s *Store) enumBlob() ([]byte, error) {
 	return v, err
 }
 
-// walkBlob returns the raw incremental-walk cache blob
-// , or nil if none has been written yet — the same "no cache
+// walkBlob returns the raw incremental-walk cache blob,
+// or nil if none has been written yet — the same "no cache
 // yet" contract enumBlob has, in the same bucket, under its own key.
 func (s *Store) walkBlob() ([]byte, error) {
 	var v []byte
@@ -448,8 +448,8 @@ func (s *Store) fileRecord(path string) (rec Record, ok bool) {
 
 // filePaths returns every path the files bucket currently knows about —
 // a key-only cursor walk, no value decoded — so Refresh can compute
-// exactly which paths from a previous run are gone now (
-// "entries belonging to deleted files: removed" needs to name them, not
+// exactly which paths from a previous run are gone now
+// ("entries belonging to deleted files: removed" needs to name them, not
 // just notice the count changed).
 func (s *Store) filePaths() []string {
 	if s == nil {
@@ -754,17 +754,17 @@ const (
 )
 
 // chunkBytes bounds how many bytes of values one of a batch's
-// transactions holds before it is committed and the next begun
-// . bbolt keeps every page a transaction touches as a
+// transactions holds before it is committed and the next begun.
+// bbolt keeps every page a transaction touches as a
 // Go object until that transaction commits, and re-copies all of them
 // each time the file grows under it. Eight mebibytes keeps
 // a transaction's own footprint a small multiple of this, well inside
-// the ceiling, — each a page
+// the ceiling; each commit is a page
 // write and an fsync, negligible next to what it saves.
 const chunkBytes = 8 << 20
 
 // commitBatch applies one Refresh's changes to the store, in bounded
-// transactions (restructuring  single
+// transactions (restructuring the single
 // differential transaction without changing what it writes). A caller
 // removes every deleted path (remove), adds every changed file's fresh
 // contribution in path order (add) — streaming them straight from
@@ -788,7 +788,7 @@ const chunkBytes = 8 << 20
 // The very first build of a store is not a separate code path: it is
 // this same batch with add called for every scanned file, nothing to
 // remove, and nothing yet in the files bucket for removeOwned to find
-// ( discard-and-rebuild ethos — one mechanism, not two that
+// (the discard-and-rebuild ethos — one mechanism, not two that
 // must be kept in step by hand).
 //
 // The call-site index follows the same rule with a
@@ -822,8 +822,8 @@ const chunkBytes = 8 << 20
 // writing into a store with nothing in it yet — a first run, or a
 // stale/unreadable store being rebuilt from scratch (see Refresh) —
 // never for a differential update against a store that already has
-// content.
-// commitBulk addresses it: entries, files and name_trigrams are all
+// content. commitBulk addresses the bbolt transaction's own internal
+// commit (page spill, rebalance, write, fsync): entries, files and name_trigrams are all
 // written in ascending key order on a full build, which is exactly the
 // append-only pattern bbolt's own Bucket.FillPercent doc names as worth
 // raising — and the same value its own compact tool uses for a bulk
@@ -1106,8 +1106,8 @@ func (w *commitBatch) addIn(c fileChange) error {
 // incremental walk cache blob — two parallel
 // (blob []byte, write bool)-shaped facts that already had to change
 // together (both come from the same enumerate call, in refresh.go) and
-// so are one value, not two more parameters
-// . The walk blob has no write flag of its own: Walk
+// so are one value, not two more parameters.
+// The walk blob has no write flag of its own: Walk
 // always runs and always produces a fresh cache to persist, unlike the
 // enum blob, whose cache-hit replay path can leave nothing new to
 // write.
@@ -1175,8 +1175,8 @@ func (w *commitBatch) finishIn(caches cacheBlobs) error {
 	return nil
 }
 
-// commit applies a differential set of changes as one batch (
-// commitBatch): each deleted path removed, each change added in
+// commit applies a differential set of changes as one batch
+// (commitBatch): each deleted path removed, each change added in
 // path order, then finished. The form Refresh's differential update
 // and the store's own tests use; a first build streams its changes into
 // a batch directly instead (Refresh).
@@ -1277,14 +1277,14 @@ func writeNextID(b *bolt.Bucket, id uint64) error {
 }
 
 // encodeEntry and decodeEntry are the store's per-entry shape: the ten
-// fields  defines, tab-separated — reusing
-// the encoding - cache already proved, minus the two
+// fields, tab-separated — reusing
+// the encoding the old cache already proved, minus the two
 // freshness fields (ModTime, Size — the file's own freshness fingerprint
 // used by Refresh, which now live in the files bucket instead of
-// alongside every entry,  division of labour: entries and
-// freshness are different concerns) — plus entry.Size and DeclCount
-// , Line/LineText and EndLine
-// , none of which the old cache persisted, because every caller
+// alongside every entry, a division of labour: entries and
+// freshness are different concerns) — plus entry.Size and DeclCount,
+// Line/LineText and EndLine,
+// none of which the old cache persisted, because every caller
 // used to get them from the same in-memory all slice Refresh had just
 // patched them into. Here, every caller — including the fast,
 // nothing-changed path, which never touches that computation again —

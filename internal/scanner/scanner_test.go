@@ -174,7 +174,7 @@ func writeUntracked(t *testing.T, dir, rel, content string) {
 }
 
 // TestScan_NoLongerAppliesAnyCoverageDefault ("the
-// scanner stops knowing about extensions entirely" — supersedes
+// scanner stops knowing about extensions entirely" — supersedes the
 // coverage rules, which moved to giraffe/internal/lang/exclude).
 // Every one of these paths used to be filtered by extension or
 // extensionless shape here; scanning now returns all of them, since
@@ -266,9 +266,10 @@ func TestHasGitDir(t *testing.T) {
 	}
 }
 
-// TestWalk_NoGitRoot_FindsEverything: a directory with no .git at all still
-// produces a full result via Walk alone — the bug
-// fixes was List/StreamTracked erroring outright ("fatal: not a git
+// TestWalk_NoGitRoot_FindsEverything:
+// a directory with no .git at all still
+// produces a full result via Walk alone — the bug fixed
+// was List/StreamTracked erroring outright ("fatal: not a git
 // repository") instead.
 func TestWalk_NoGitRoot_FindsEverything(t *testing.T) {
 	dir := t.TempDir()
@@ -335,7 +336,7 @@ func TestWalk_PrunesDefaultExcludeDirsAndGit(t *testing.T) {
 }
 
 // TestWalk_ReusesCachedDirectoryWhenMtimeUnchanged is the positive
-// proof of  own mechanism: a directory whose prev cache entry
+// proof of the mechanism: a directory whose prev cache entry
 // claims the same mtime as disk is trusted outright, not re-read — this
 // tampers the cached file list to a value that could not have come
 // from a fresh os.ReadDir, and confirms Walk returns the tampered value,
@@ -365,8 +366,8 @@ func TestWalk_ReusesCachedDirectoryWhenMtimeUnchanged(t *testing.T) {
 // TestWalk_RereadsDirectoryWhenMtimeMoved is
 // TestWalk_ReusesCachedDirectoryWhenMtimeUnchanged's counterpart: a
 // stale cache entry (any mtime that does not match disk) is ignored,
-// and the directory is read fresh — the correctness half of
-// own requirement, not just the speed half.
+// and the directory is read fresh — the correctness half, not just
+// the speed half.
 func TestWalk_RereadsDirectoryWhenMtimeMoved(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "real.go"), []byte("x"), 0o644); err != nil {
@@ -413,8 +414,7 @@ func writeFile(t *testing.T, dir, rel, content string) {
 	}
 }
 
-// TestWalk_HonorsGitignore_NoGitRoot: the gap
-// — a root with no
+// TestWalk_HonorsGitignore_NoGitRoot: the gap — a root with no
 // .git now produces an index, but nothing read .gitignore, so a
 // Rust target/ or similar build-output tree would still be walked into
 // in full. A bare, no-slash directory pattern prunes the directory
@@ -484,8 +484,8 @@ func TestWalk_GitignoreScopedToOwnSubtree(t *testing.T) {
 	}
 }
 
-// TestWalk_GitignoreNegationCannotReachIntoPrunedDir (
-// /2): matches real git's own documented and empirically
+// TestWalk_GitignoreNegationCannotReachIntoPrunedDir: matches
+// real git's own documented and empirically
 // verified behaviour (`git check-ignore -v` against the same fixture:
 // a file under an ignored directory stays ignored regardless of its
 // own negation) — pruning by a .gitignore-sourced directory rule is
@@ -533,7 +533,7 @@ func TestWalk_PrunesDefaultExcludeDirs_AtAnyDepth(t *testing.T) {
 }
 
 // submoduleRepo builds an outer git repository containing a real
-// submodule — a fixture for  own questions,
+// submodule — a fixture for the submodule questions,
 // answered with actual `git` output rather than reasoning about it.
 func submoduleRepo(t *testing.T) string {
 	t.Helper()
@@ -581,9 +581,9 @@ func submoduleRepo(t *testing.T) string {
 	return dir
 }
 
-// TestStreamTracked_SkipsSubmoduleGitlink (
+// TestStreamTracked_SkipsSubmoduleGitlink,
 // answering "what does the tracked half do with that entry today":
-// before , nothing skipped it, and the gitlink path was treated as an
+// before, nothing skipped it, and the gitlink path was treated as an
 // ordinary tracked file — the entry is recognised by its mode (160000),
 // left out of onMeta and onMarker, and ("a
 // submodule is enumerated by git, inside itself") reported to onGitlink
@@ -609,17 +609,17 @@ func TestStreamTracked_SkipsSubmoduleGitlink(t *testing.T) {
 }
 
 // TestWalk_DescendsIntoSubmodule_PrunesItsGitFile_HonorsItsGitignore
-// answers  other questions: yes, Walk descends into a
+// answers the submodule questions: yes, Walk descends into a
 // submodule's working tree (nothing distinguishes it from an ordinary
 // directory); its own gitdir pointer file (sub/.git — a regular file,
-// not a directory: , confirmed via `stat`) is
+// not a directory, confirmed via `stat`) is
 // never indexed; and its own .gitignore applies to its own subtree,
 // the same as any other directory's.
 //
-// Extended, : a submodule is also a gitignore boundary —
+// Extended: a submodule is also a gitignore boundary —
 // the OUTER .gitignore's own "leaked.go" pattern (submoduleRepo's own
 // fixture) must not reach sub/leaked.go, even though a bare pattern
-// with no slash ordinarily matches at any depth. Before
+// with no slash ordinarily matches at any depth. Before,
 // it did: Walk carried the outer .gitignore's rule down into the
 // submodule with no boundary to stop it.
 func TestWalk_DescendsIntoSubmodule_PrunesItsGitFile_HonorsItsGitignore(t *testing.T) {

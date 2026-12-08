@@ -1,13 +1,13 @@
-// pipeline.go is index.Refresh's own concurrency boundary.
-// made the freshness-and-dispatch loop a produce/extract/commit
-// pipeline over bounded channels;  extends it one
+// pipeline.go is index.Refresh's own concurrency boundary: the
+// freshness-and-dispatch loop is a produce/extract/commit
+// pipeline over bounded channels, extended one
 // stage further upstream — enumeration itself (see enum.go's own
 // enumerate) now streams git's output directly into this pipeline's
 // classification stage, rather than resolving the whole candidate set
-// before anything downstream can start.  splits
-// runPipeline itself into its own named stages (enumerateAndClassify,
+// before anything downstream can start. runPipeline itself is split
+// into its own named stages (enumerateAndClassify,
 // resolvePipelineContext, dispatchAndExtract), for the same reason
-// split index.Refresh: a boundary that passes state to the next stage
+// index.Refresh was split: a boundary that passes state to the next stage
 // is what a pipeline is, and a value object at each one (already
 // established here — enumerateOutcome, produceOutcome, fileContext,
 // pipelineResult) is what keeps the boundary from becoming a longer
@@ -35,8 +35,8 @@ import (
 	"github.com/sopranoworks/giraffe/internal/scanner"
 )
 
-// extractWorkers is the extract stage's fixed, small worker count (
-// "fixed concurrency... peak open descriptors is therefore
+// extractWorkers is the extract stage's fixed, small worker count
+// ("fixed concurrency... peak open descriptors is therefore
 // computable in advance").
 const extractWorkers = 8
 
@@ -46,7 +46,7 @@ const extractWorkers = 8
 // this bound is about pacing, not memory — large enough that either
 // stream can race a little ahead of classify's own stat calls without
 // blocking on ordinary hardware, without letting an arbitrarily large
-// backlog of unclassified paths build up in memory ( own
+// backlog of unclassified paths build up in memory (the
 // bounded-resources ethos).
 const metaBuffer = 4 * extractWorkers
 
@@ -54,7 +54,7 @@ const metaBuffer = 4 * extractWorkers
 // need to resolve one file's project and content — unchanged for the
 // whole call, and otherwise repeated across both functions' own
 // parameter lists ("things that change together live
-// together"; : "extract a value object to replace a
+// together"; "extract a value object to replace a
 // cluster of primitives passed together"). Built once
 // resolvePipelineContext knows markerDirs (that
 // requires enumerate to have completely finished — see runPipeline's
@@ -118,7 +118,7 @@ type produceOutcome struct {
 
 // pipelineResult is everything runPipeline resolves in one call —
 // bundled for the same reason fileContext is: every
-// field here was a separate return value before , and
+// field here was a separate return value before, and
 // every caller wants the same handful together, not some now and some
 // later.
 type pipelineResult struct {
@@ -152,13 +152,13 @@ func patchFileEntry(entries []entry.Entry, size int64) {
 	}
 }
 
-// classify is the pipeline's freshness-classification stage (
-// own "paths flow to freshness classification as they
+// classify is the pipeline's freshness-classification stage
+// ("paths flow to freshness classification as they
 // arrive"): for each meta enumerate sends, it stats the file and
 // compares against ro's last-known record — pure per-file stat data,
 // needing no project or marker information at all, which is exactly
 // what makes it safe to run concurrently with enumerate still
-// streaming later files ( own freshness-by-stat rule, applied
+// streaming later files (the freshness-by-stat rule, applied
 // the same way regardless of what, if anything, produced the meta).
 //
 // What to DO with the result — dispatch for extraction, carry forward,
@@ -197,8 +197,7 @@ func classify(root string, ro *Store, metaCh <-chan scanner.FileMeta, out *produ
 
 // carryForward builds a changed file's contribution when its content is
 // known unchanged (no re-extraction needed) but enumChanged means its
-// Project may have moved ( own diagnosis, unchanged by
-// ): the declarations already stored under
+// Project may have moved: the declarations already stored under
 // oldRec.EntryIDs are read back and re-stamped with a freshly resolved
 // Project, the same way Size is refreshed for every changed file
 // elsewhere in this stage. No file content is read to do this.
@@ -331,7 +330,7 @@ func buildMarkersByDir(markerPaths []string) map[string]map[string]bool {
 // each path; classify consumes metaCh concurrently, stating each meta
 // and buffering it into produceOutcome.pending (content changed) or
 // .possiblyUnchanged (content same), needing no marker information to
-// do so ( own freshness-by-stat rule).
+// do so (the freshness-by-stat rule).
 //
 // Termination and errors: enumerate owns metaCh
 // and closes it once its own two internal streams are both done or one
@@ -366,15 +365,14 @@ func enumerateAndClassify(ctx context.Context, root string, scope scanner.Scope,
 // everything extraction and carry-forward need to resolve a file's
 // Project — fileContext — plus enumChanged and rootProject, the two
 // other facts that depend on the same complete marker set. This is the
-// boundary  found and  own design
-// record restates: a marker file can sort anywhere in git's own output
+// boundary: a marker file can sort anywhere in git's own output
 // relative to the files it governs, so none of this can be computed
 // from a partial enumeration — everything here needs enumOut exactly
 // as enumerateAndClassify returned it, complete.
 //
-// Nested marker directories are named by their path (scanner.ProjectNames
-// ), so two of them never share a name and nothing here can
-// fail:  error for two basenames alike is gone.
+// Nested marker directories are named by their path (scanner.ProjectNames),
+// so two of them never share a name and nothing here can
+// fail: the error for two basenames alike is gone.
 func resolvePipelineContext(root string, ro *Store, enumOut enumerateOutcome, assignments map[string]string, fallbackProject string) (fc fileContext, enumChanged bool, rootProject string, err error) {
 	markerDirs := scanner.MarkerDirs(enumOut.markerPaths)
 	markersByDir := buildMarkersByDir(enumOut.markerPaths)
@@ -415,7 +413,7 @@ func resolvePipelineContext(root string, ro *Store, enumOut enumerateOutcome, as
 //   - extract (extractWorkers=8 fixed goroutines): takes a
 //     workItem from workCh, fc, and produces a sequenced result on
 //     resultCh — an extraction or a carry-forward, whichever the item
-//     is; before  carry-forward had a goroutine of its own
+//     is; carry-forward used to have a goroutine of its own
 //     writing to the same channel, one more writer kind for the same
 //     WaitGroup to cover.
 //   - this function is resultCh's sink: it holds whatever arrives out
@@ -445,11 +443,11 @@ func resolvePipelineContext(root string, ro *Store, enumOut enumerateOutcome, as
 // the call; sink failing is — its first error is returned once every
 // worker has finished, the results after it discarded.
 //
-// ("the same tree produces byte-identical index output"): extract
+// The same tree produces byte-identical index output: extract
 // workers finish in whatever order the scheduler picks, so results
 // arrive at resultCh in a nondeterministic order — reordered by seq
 // here before reaching sink, and warnings sorted by path below, so
-// holds regardless of scheduling.
+// that holds regardless of scheduling.
 func dispatchAndExtract(fc fileContext, prodOut produceOutcome, enumChanged bool, ro *Store, sink func(fileChange) error) (warnings []string, dispatched int, err error) {
 	work := orderedWork(prodOut, enumChanged)
 	workCh := make(chan workItem, 2*extractWorkers)
@@ -517,13 +515,7 @@ func dispatchAndExtract(fc fileContext, prodOut produceOutcome, enumChanged bool
 // for what each stage does, and why the boundaries sit where they do.
 //
 // Why enumeration streams into classify but not into extract or
-// carryForward ( own question, answered precisely;
-// looked for a way to let dispatch start before
-// enumeration finishes too — enumerating markers alone first, via a
-// git call restricted to marker-name pathspecs —
-// git still walks
-// every index entry to test each pathspec, so narrowing by name buys
-// nothing at this index size.): every entry this call
+// carryForward: every entry this call
 // produces is stamped with a Project, and Project resolution needs
 // markerDirs — the complete set of marker directories found anywhere
 // in the tree. A marker file can sort anywhere in git's own output
@@ -536,10 +528,13 @@ func dispatchAndExtract(fc fileContext, prodOut produceOutcome, enumChanged bool
 // path too, and streams correctly; project resolution is not, and does
 // not. This is why extraction (and carryForward, which also stamps
 // Project) still wait for enumerate to finish completely, while
-// classify's own stat calls do not.
+// classify's own stat calls do not. Enumerating the markers alone
+// first, with a git call restricted to marker-name pathspecs, does not
+// let dispatch start sooner: git still walks every index entry to test
+// each pathspec, so narrowing by name buys nothing.
 //
-// sink receives every file's fileChange, in path order, as it is ready
-// : Refresh's first build hands each straight to a
+// sink receives every file's fileChange, in path order, as it is ready:
+// Refresh's first build hands each straight to a
 // store batch, its differential update collects them.
 func runPipeline(ctx context.Context, root string, scope scanner.Scope, ro *Store, assignments map[string]string, fallbackProject string, sink func(fileChange) error) (pipelineResult, error) {
 	enumOut, prodOut, err := enumerateAndClassify(ctx, root, scope, assignments, ro)

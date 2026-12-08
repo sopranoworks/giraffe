@@ -20,13 +20,13 @@ import (
 
 // Extractor is what a language module is: given a scanned file, it
 // either handles the file and returns the entries it produced
-// (handled=true) — and, since , the call sites in it,
+// (handled=true) — and the call sites in it,
 // nil for a module that reads no syntax — or it does not, and the
 // caller tries the next module in the dispatch order. A module that recognises the file's
 // extension but fails to parse its content still answers
 // handled=false — "not handled" covers both "this is not mine" and
-// "this was mine and its content did not parse" (
-// same-extension-different-language falls out of this without a
+// "this was mine and its content did not parse"
+// (same-extension-different-language falls out of this without a
 // special case). err, when non-nil, is a diagnostic worth reporting
 // even when a later module went on to handle the file anyway.
 //
@@ -41,7 +41,7 @@ import (
 type Extractor func(f scanner.File, project string, assignments map[string]string) (entries []entry.Entry, calls []entry.Call, handled bool, err error)
 
 // module pairs a language's own display name — the lang attribute's
-// value, unmapped per  — with its Extractor, for
+// value, unmapped — with its Extractor, for
 // RegisteredNames' use only, plus the root-marker basename
 // that moves it to the front of the chain for a directory that
 // has one. Extract itself never branches on name; dispatch is entirely
@@ -134,8 +134,8 @@ func Extract(f scanner.File, project string, assignments map[string]string, dirM
 }
 
 // dispatchOrder is exclusionModule, then extractionModules reordered
-// so the module whose own marker is present in dirMarkers comes first
-// , then genericModule.
+// so the module whose own marker is present in dirMarkers comes first,
+// then genericModule.
 func dispatchOrder(dirMarkers map[string]bool) []module {
 	ordered := orderExtractionModules(extractionModules, dirMarkers)
 	out := make([]module, 0, len(ordered)+2)
@@ -173,8 +173,8 @@ func orderExtractionModules(mods []module, dirMarkers map[string]bool) []module 
 // basename — go.mod today — sorted. scanner's project-root discovery
 // merges this into its own marker list (scanner.Scope.Markers), so a
 // name a module owns is named exactly once, here, rather than kept as
-// a second, separately maintained copy in the scanner (
-// "one authority over those names").
+// a second, separately maintained copy in the scanner
+// ("one authority over those names").
 func RegisteredMarkers() []string {
 	var markers []string
 	for _, m := range extractionModules {

@@ -4,7 +4,7 @@
 // per day. A start with no end is an invocation that was killed from
 // outside, where nothing could be written.
 //
-// It is read by , to see how giraffe is used. The field
+// It is read to see how giraffe is used. The field
 // names are short and fixed; a later version may add fields but never
 // changes what one means:
 //

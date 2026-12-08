@@ -29,8 +29,7 @@ type enumerateOutcome struct {
 	err         error
 }
 
-// enumerate is the pipeline's own first stage (
-// extended by ): the tracked half (`git ls-files
+// enumerate is the pipeline's own first stage: the tracked half (`git ls-files
 // -s`, where root has its own .git — scanner.HasGitDir) and everything
 // else (scanner.Walk's own incremental directory read — every file
 // where there is no .git at all, or the untracked remainder of an
@@ -145,9 +144,8 @@ type trackedHalfResult struct {
 // still-valid enum cache straight from memory (no subprocess at all), or
 // resolves the tracked tree from scratch (runTrackedTree) — streaming
 // `git ls-files -s` (scanner.StreamTracked), filtering and marking each
-// path as it arrives ( own streaming property,
-// unchanged since), and recursing into every submodule it finds
-// . hasGit false (no .git at all) is not
+// path as it arrives, and recursing into every submodule it finds.
+// hasGit false (no .git at all) is not
 // an error, just an empty tracked half — enumerate always starts this
 // goroutine regardless, and this is simply what it finds.
 func runTrackedHalf(ctx context.Context, root string, scope scanner.Scope, hasGit bool, cacheOK bool, cached enumCache, metaCh chan<- scanner.FileMeta) trackedHalfResult {
@@ -164,7 +162,7 @@ func runTrackedHalf(ctx context.Context, root string, scope scanner.Scope, hasGi
 	// trackedMarkers comes from `git ls-files -s`, which reports the
 	// index, not the working tree. Verifying by stat is what makes
 	// marker freshness independent of staged-vs-unstaged, the same way
-	// removed that distinction for everything else: markers are a
+	// stat freshness removed that distinction for everything else: markers are a
 	// handful of files, so stat is cheap regardless of corpus size —
 	// including a submodule's own markers, folded into candidates below
 	// by runTrackedTree's own recursion, and verified here once, exactly
@@ -179,9 +177,9 @@ func runTrackedHalf(ctx context.Context, root string, scope scanner.Scope, hasGi
 // submodule inside a submodule). A submodule is a complete repository:
 // "git ls-files works inside it and is cheaper than walking it.
 // Enumeration should use it there, for the same reason it uses it in the
-// outer repository" — replacing  own choice
+// outer repository" — replacing the earlier choice
 // to run no git inside a submodule at all, made on an assumption
-// names as unmeasured and backwards for the common case (a
+// that was unmeasured and backwards for the common case (a
 // submodule is usually a library being consumed, often the larger tree).
 //
 // Every gitlink StreamTracked reports is one more level of this same
@@ -189,7 +187,7 @@ func runTrackedHalf(ctx context.Context, root string, scope scanner.Scope, hasGi
 // it: a submodule added but never `git submodule update`d has no .git of
 // its own to ask, and contributes nothing here — whatever its working
 // tree does or does not contain still reaches the index through the
-// walked half, unchanged from . Nested submodules are the
+// walked half, unchanged. Nested submodules are the
 // same case, recursively: a gitlink found while resolving one submodule
 // recurses again, under its own accumulated prefix.
 //
@@ -199,7 +197,7 @@ func runTrackedHalf(ctx context.Context, root string, scope scanner.Scope, hasGi
 // change inside a submodule's own, separate .git/index. Giving a
 // submodule's own tracked half a persistent cache of its own is a larger
 // caching-architecture change — a new nested cache key, not just a
-// bigger fingerprint —. Named here, and in ,
+// bigger fingerprint — left out of scope. Named here
 // as a disclosed scope limit: warm still benefits from the walked half's
 // own per-directory cache (scanner.WalkCache) inside the submodule too,
 // since Walk has always descended into it uniformly; only the
@@ -239,8 +237,8 @@ type walkedHalfResult struct {
 }
 
 // runWalkedHalf is enumerate's other goroutine body: scanner.Walk's
-// own incremental directory read, covering  whole tree (no
-// .git at all) or  untracked remainder (an ordinary
+// own incremental directory read, covering the whole tree (no
+// .git at all) or the untracked remainder (an ordinary
 // repository) — Walk itself has no notion of which case it is in; that
 // distinction lives entirely in what finishEnumeration does with its
 // raw, unfiltered output (skipping whatever the tracked half already
@@ -249,7 +247,7 @@ type walkedHalfResult struct {
 // it finds cannot be filtered against the tracked set until that set
 // is completely known — sending an already-tracked path a second time
 // would dispatch that file through extraction twice, violating
-// ("no file is opened twice"). It still runs concurrently with
+// "no file is opened twice". It still runs concurrently with
 // runTrackedHalf (the expensive, I/O-bound part overlaps exactly as
 // before); only its own filtering, in finishEnumeration, waits.
 func runWalkedHalf(ctx context.Context, root string, oldWalkCache scanner.WalkCache) walkedHalfResult {
@@ -297,7 +295,7 @@ func finishEnumeration(root string, scope scanner.Scope, hasGit, fpOK bool, modT
 		// about correctness, only whether the next call gets to skip
 		// this same work. git's own index is already path-sorted, so
 		// trackedMetas arrives in order in practice; sorted here
-		// explicitly rather than trusted, since  is a hard
+		// explicitly rather than trusted, since byte-identical output is a hard
 		// constraint and the cache blob's own byte layout depends on
 		// it directly.
 		sortedMetas := append([]scanner.FileMeta(nil), tracked.metas...)
@@ -324,8 +322,8 @@ func existingMarkers(root string, markers []string) []string {
 // cache's filtered result depends on both: an operator editing
 // .giraffe/exclude between calls, whether adding a pattern or an
 // `ext:<x> lang:<y>` assignment, must invalidate the cached filtering,
-// not just the tracked set itself ( already put
-// the pattern list in; the assignments map was simply left out of it).
+// not just the tracked set itself (the pattern list was already
+// in; the assignments map was simply left out of it).
 // defaultExclude is a compile-time constant and needs no fingerprint
 // of its own, since it cannot change without a new binary. .gitignore
 // is not part of it either: it only ever affects the walked half
@@ -335,9 +333,7 @@ func existingMarkers(root string, markers []string) []string {
 //
 // This alone does not make an assignment change retroactively
 // re-extract a content-unchanged file — see runPipeline's own comment
-// on enumChanged for why, and  for
-// , which names the residual gap precisely rather than
-// claiming this closes it.
+// on enumChanged for why.
 func fingerprintConfig(patterns []scanner.Pattern, assignments map[string]string) string {
 	parts := make([]string, len(patterns))
 	for i, p := range patterns {
@@ -368,8 +364,7 @@ type enumCache struct {
 // decodeEnumCache parses the tracked-enumeration cache blob. Any shape
 // it does not recognise is reported as ok=false, never an error: the
 // caller's correct response to an unreadable cache is to rebuild it, the
-// same discard-wholesale convention the rest of the store follows
-// .
+// same discard-wholesale convention the rest of the store follows.
 //
 // Format: one header line ("modtime\tsize\tconfig"), then one line per
 // filtered tracked file ("F\tpath\tblobhash\tsize") or marker path

@@ -67,8 +67,7 @@ func TestFilter_Match(t *testing.T) {
 	}
 }
 
-// TestFilter_Match_PathIsSubstringNotPrefix:
-// A value
+// TestFilter_Match_PathIsSubstringNotPrefix: a value
 // appearing anywhere in the path — not just at its start — now matches.
 func TestFilter_Match_PathIsSubstringNotPrefix(t *testing.T) {
 	f := Filter{"path": {"tailctl"}}
@@ -89,8 +88,8 @@ func TestFilter_Match_PathIsSubstringNotPrefix(t *testing.T) {
 }
 
 // TestParse_KindAndScopeAreFilterable: before
-// these were valid, displayed attributes rejected by --query as
-// "not supported" — safe, but broke  paste-ready promise.
+// this, these were valid, displayed attributes rejected by --query as
+// "not supported" — safe, but broke the paste-ready promise. The
 // path/project-only restriction was a minimal-version convenience, not
 // a design decision.
 func TestParse_KindAndScopeAreFilterable(t *testing.T) {
@@ -175,8 +174,8 @@ func TestFilter_MatchesKindAndScope(t *testing.T) {
 	}
 }
 
-// TestValidAttributes_IncludesSizeDeclarationsAndLine
-// : these three are common Entry fields, valid unconditionally like
+// TestValidAttributes_IncludesSizeDeclarationsAndLine:
+// these three are common Entry fields, valid unconditionally like
 // path/name/kind — not derived per repository like a language
 // position — so an empty entry set still reports them valid.
 func TestValidAttributes_IncludesSizeDeclarationsAndLine(t *testing.T) {
@@ -188,9 +187,9 @@ func TestValidAttributes_IncludesSizeDeclarationsAndLine(t *testing.T) {
 	}
 }
 
-// TestParse_SizeDeclarationsAndLineAreFilterable (
-// "make every printed attribute filterable" — size and declarations
-// have printed unfilterable since , line since ).
+// TestParse_SizeDeclarationsAndLineAreFilterable
+// ("make every printed attribute filterable" — size, declarations and
+// line had printed unfilterable).
 func TestParse_SizeDeclarationsAndLineAreFilterable(t *testing.T) {
 	valid := map[string]bool{"size": true, "declarations": true, "line": true}
 	f, err := Parse("size:150000 declarations:42 line:17", valid)
@@ -224,7 +223,7 @@ func TestFilter_MatchesSizeDeclarationsAndLine(t *testing.T) {
 }
 
 // TestFilter_LineMatchesTheRangeAsPrinted: a result
-// line prints line:19-62; pasting that into --query matches (
+// line prints line:19-62; pasting that into --query matches (the
 // paste-ready rule), and so does the bare start line. A different
 // range does not, and a file entry, which prints no line, never does.
 func TestFilter_LineMatchesTheRangeAsPrinted(t *testing.T) {
@@ -248,9 +247,9 @@ func TestFilter_LineMatchesTheRangeAsPrinted(t *testing.T) {
 // TestParse_PositionAttributeIsFilterable: module,
 // receiver, type — any language position, present or future — are
 // filterable the moment ValidAttributes reports them, with no second
-// list to update. Reproduces the exact gap the audit found live: a
+// list to update. Reproduces the gap: a
 // `--query 'module:...'` erroring on an attribute printed on every
-// result line (found via the now-withdrawn `show`, , but the gap
+// result line (found via the now-withdrawn `show`, but the gap
 // was in Parse/--query itself).
 func TestParse_PositionAttributeIsFilterable(t *testing.T) {
 	valid := map[string]bool{"module": true, "receiver": true, "type": true}
@@ -295,7 +294,7 @@ func TestFilter_MatchesPositionAttribute(t *testing.T) {
 }
 
 // TestParse_NameIsFilterable: name closes the last
-// gap in  "printed attributes are exactly the filterable ones"
+// gap in the "printed attributes are exactly the filterable ones"
 // invariant — filterable now, as one more --query attribute, distinct
 // from find's own positional substring match against the same field.
 func TestParse_NameIsFilterable(t *testing.T) {
@@ -360,14 +359,14 @@ func TestBrowse_HidesUnexportedOutsideItsOwnRoot(t *testing.T) {
 	}
 }
 
-// TestDiagnoseFilter_ListsEveryAttributeAValueActuallyBelongsTo
-// (revising ): a value genuinely real under two other
-// attributes at once (an exact Name and a Project) —  reported only
-// the alphabetically-first ("name"), silently hiding the more useful
-// "project" answer that was equally true.  requires both,
+// TestDiagnoseFilter_ListsEveryAttributeAValueActuallyBelongsTo: a
+// value genuinely real under two other
+// attributes at once (an exact Name and a Project) — reporting only
+// the alphabetically-first ("name") silently hid the more useful
+// "project" answer that was equally true. Both are required,
 // alphabetical, no ranking between them. The fixture's Path
 // (cmd/x/x.go) deliberately contains no occurrence of "tailctl" at all —
-// made path: a substring match, and the original fixture's
+// path: is a substring match, and the original fixture's
 // cmd/tailctl/tailctl.go would now match path:tailctl directly (see
 // TestFilter_Match_PathIsSubstringNotPrefix), which is a different test.
 func TestDiagnoseFilter_ListsEveryAttributeAValueActuallyBelongsTo(t *testing.T) {
@@ -385,8 +384,8 @@ func TestDiagnoseFilter_ListsEveryAttributeAValueActuallyBelongsTo(t *testing.T)
 	}
 }
 
-// TestDiagnoseFilter_PathDiagnosisStillFiresWhenNoPathContainsTheValue
-// : the cross-attribute diagnosis for path is not dead — it is
+// TestDiagnoseFilter_PathDiagnosisStillFiresWhenNoPathContainsTheValue:
+// the cross-attribute diagnosis for path is not dead — it is
 // unreachable only for a value that some real path happens to contain.
 // A value absent from every path, name, kind, and project still gets
 // the plain "no such path" report.
@@ -435,11 +434,10 @@ func TestDiagnoseFilter_DistinguishesRealEmptyIntersectionFromABadValue(t *testi
 	}
 }
 
-// TestDiagnoseFilter_MultipleBadConstraintsEachGetTheirOwnLine (
-// report  "a case with two bad constraints"): path:tailctl
+// TestDiagnoseFilter_MultipleBadConstraintsEachGetTheirOwnLine: path:tailctl
 // (real, under name) and lang:cobol (real nowhere) in the same filter
 // each produce their own line, attribute-sorted. Path is cmd/x/x.go, not
-// cmd/tailctl/tailctl.go, so  substring rule does not make
+// cmd/tailctl/tailctl.go, so the substring rule does not make
 // path:tailctl a direct match here — see
 // TestDiagnoseFilter_ListsEveryAttributeAValueActuallyBelongsTo's comment.
 func TestDiagnoseFilter_MultipleBadConstraintsEachGetTheirOwnLine(t *testing.T) {
@@ -495,7 +493,7 @@ func TestSuggest_OffersNearNamesWhenNothingMatchedAtAll(t *testing.T) {
 }
 
 // TestSuggest_TokenOverlapCatchesRestructuredCompoundName:
-// the reported miss — "runShow" and "showCommand" share no leading
+// the miss — "runShow" and "showCommand" share no leading
 // prefix ("runs" vs "show"), so the prefix heuristic alone offered
 // nothing for a caller who guessed the wrong shape of the compound
 // name. Splitting both on their camelCase boundary and matching the
@@ -512,7 +510,7 @@ func TestSuggest_TokenOverlapCatchesRestructuredCompoundName(t *testing.T) {
 }
 
 // TestSuggest_PrefixStillCatchesWhatItAlreadyCaught: browseEntries ->
-// Browse is  own named regression check — the prefix
+// Browse is a named regression check — the prefix
 // heuristic already caught it (shared leading "brow"), and token
 // splitting must not have replaced or broken that path.
 func TestSuggest_PrefixStillCatchesWhatItAlreadyCaught(t *testing.T) {
@@ -639,11 +637,11 @@ func TestSearch_DeclarationRanksAboveFileEntry(t *testing.T) {
 
 // TestSearch_TopLevelRanksAboveMemberInSameTier: a
 // type named Station must not rank below a same-named field or method,
-// exported or not — the risk  named explicitly ("find
+// exported or not — the risk named explicitly ("find
 // Station returning Station plus seven of its methods is worse than
-// today"). Since , this is a tier separation (tier() itself puts a
+// today"). This is a tier separation (tier() itself puts a
 // member's exact match below a top-level exact match), not a tie-break
-// within one shared tier — memberRank, tried in , ordered within a
+// within one shared tier — memberRank, tried before, ordered within a
 // tier but could not decide which entries filled the response budget
 // once a tier held more than it.
 func TestSearch_TopLevelRanksAboveMemberInSameTier(t *testing.T) {
@@ -662,8 +660,7 @@ func TestSearch_TopLevelRanksAboveMemberInSameTier(t *testing.T) {
 	}
 }
 
-// TestSearch_MemberExactMatchOutranksTopLevelSubstring (
-// reversing  order for this pair): a field named exactly
+// TestSearch_MemberExactMatchOutranksTopLevelSubstring: a field named exactly
 // the word says more than a type whose name merely contains it -
 // "crates" asked, the field crates, not CrateSystem, which contains it
 // only by running Crate and System together. A top-level exact match
@@ -733,7 +730,7 @@ func TestSearch_PackageScopeHiddenOutsideItsOwnRoot(t *testing.T) {
 	if got := Search(Foreign(Slice(entries), "giraffe", "giraffe"), "readLines", nil); len(got) != 0 {
 		t.Fatalf("expected the package-scope entry hidden from another root, got %d: %v", len(got), got)
 	}
-	// another project in the same root is not another root.
+	// Another project in the same root is not another root.
 	other := []entry.Entry{{Name: "addHeaderIfNeeded", Scope: "package", Exported: false, Project: "tailctl", Path: "vendor/src/example.io/tailctl/pkg/cmd/tail/tail.go"}}
 	if got := Search(Slice(other), "header", nil); len(got) != 1 {
 		t.Fatalf("expected a sibling module's unexported declaration visible within the same root, got %d: %v", len(got), got)
@@ -749,8 +746,7 @@ func TestSearch_ExportedVisibleFromEveryProject(t *testing.T) {
 	}
 }
 
-// TestBrowse_OrdersByLineWithinAFile (from
-// branch): within one path, a browse follows the file's own order — the
+// TestBrowse_OrdersByLineWithinAFile: within one path, a browse follows the file's own order — the
 // file entry (line 0) first, then declarations by line — not name
 // order, which scattered a struct's fields away from the struct and
 // printed ranges out of sequence.
@@ -808,7 +804,7 @@ func names(entries []entry.Entry) []string {
 	return out
 }
 
-// several words ranked together — an entry carrying two
+// Several words ranked together — an entry carrying two
 // of them comes first, the rarer word weighs more, an entry carrying
 // one is left to that word's own answer, and a word matching nothing
 // counts 0.
@@ -833,7 +829,7 @@ func TestRanked_TwoOrMoreWordsRarerFirst(t *testing.T) {
 	}
 }
 
-// a search matches the whole doc comment, not only its
+// A search matches the whole doc comment, not only its
 // first line.
 func TestSearch_MatchesTheWholeDocComment(t *testing.T) {
 	src := Slice([]entry.Entry{{Name: "Ship", Path: "ref.go", Exported: true, Doc: "Ship sends msg.", DocText: "Ship sends msg.\nA full queue sends it to the overflow."}})
@@ -1070,7 +1066,7 @@ func TestWithCallers_AttributesAmongSeveralDeclarations(t *testing.T) {
 	}
 }
 
-// a type carries the declarations whose owning position
+// A type carries the declarations whose owning position
 // names it, in its own directory, in source order; a member of another
 // directory's type of the same name does not count.
 func TestWithMembers(t *testing.T) {
@@ -1092,7 +1088,7 @@ func TestWithMembers(t *testing.T) {
 	}
 }
 
-// results from test files follow the code's, each side
+// Results from test files follow the code's, each side
 // in its own order.
 func TestCodeFirst(t *testing.T) {
 	in := []entry.Entry{{Name: "T1", Test: true}, {Name: "A"}, {Name: "T2", Test: true}, {Name: "B"}}
@@ -1105,7 +1101,7 @@ func TestCodeFirst(t *testing.T) {
 	}
 }
 
-// a file carries its outline — the declarations in it
+// A file carries its outline — the declarations in it
 // that are not members, in source order.
 func TestWithMembers_FileOutline(t *testing.T) {
 	pkg := entry.Position{Name: "package", Value: "m"}
@@ -1127,7 +1123,7 @@ func TestWithMembers_FileOutline(t *testing.T) {
 	}
 }
 
-// same-named declarations that tie on every rank come
+// Same-named declarations that tie on every rank come
 // larger body first, before the path decides.
 func TestSearch_LargerDeclarationFirst(t *testing.T) {
 	pos := func(owner string) []entry.Position {
@@ -1143,7 +1139,7 @@ func TestSearch_LargerDeclarationFirst(t *testing.T) {
 	}
 }
 
-// a use — a site that refers to the name without calling
+// A use — a site that refers to the name without calling
 // it — is listed only under a constant or a variable; a field of the
 // same name gets the calls alone, and the use is not counted elsewhere.
 func TestWithCallers_UsesOnlyUnderConstantsAndVariables(t *testing.T) {
@@ -1208,7 +1204,7 @@ func TestWithCallers_CallsPlacesTheBodysCallees(t *testing.T) {
 	}
 }
 
-// a nested project is named by its path; project: takes
+// A nested project is named by its path; project: takes
 // the whole path, or its last element for every project ending in it.
 func TestFilter_ProjectByPathOrLastElement(t *testing.T) {
 	a := entry.Entry{Name: "A", Project: "services/a/util"}
@@ -1232,7 +1228,7 @@ func TestFilter_ProjectByPathOrLastElement(t *testing.T) {
 	}
 }
 
-// another root's own project goes by its label, and its
+// Another root's own project goes by its label, and its
 // nested projects under it, so pkg there is not pkg here.
 func TestForeign_ProjectsUnderTheRootsLabel(t *testing.T) {
 	entries := []entry.Entry{{Name: "X", Project: "util", Exported: true}, {Name: "Y", Project: "pkg", Exported: true}}

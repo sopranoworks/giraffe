@@ -3,8 +3,7 @@ package scanner
 import "strings"
 
 // defaultExclude is the baseline every project starts with: dependency and
-// build-output trees a reuse search gets nothing from.
-// Per-project
+// build-output trees a reuse search gets nothing from. Per-project
 // configuration adds to this; it does not replace it. Written in
 // gitignore syntax (one syntax, one parser) —
 // parsed by defaultExcludeRules below exactly as any .gitignore or
@@ -16,9 +15,8 @@ var defaultExclude = []string{
 	// test repo in this codebase, and plausibly some real ones — would
 	// otherwise have its own store file picked up by the untracked-file
 	// scan the moment the store is created, indexing giraffe's cache as
-	// a search target of itself.  found this: its own
-	// fix — a newly-appeared untracked file is no longer silently
-	// dropped by the fast path (extended) — is what turned this
+	// a search target of itself. That a newly-appeared untracked file is
+	// no longer silently dropped by the fast path is what turned this
 	// from a latent gap into an observed one.
 	".giraffe/",
 	"vendor/",
@@ -28,18 +26,18 @@ var defaultExclude = []string{
 	"*.pb.go",
 }
 
-// "*_test.go" stood here through : a reuse search gets
+// "*_test.go" once stood here: a reuse search gets
 // nothing from a generated file, but a test file is not that — it
 // holds real declarations, and a test's name says what behaviour it
 // exercises, which is the evidence a question about behaviour asks for.
-// Removed in ; a Go test file is an ordinary
+// It was removed; a Go test file is an ordinary
 // candidate, marked by the golang module (entry.Entry.Test,
 // golang.isTestFile) rather than hidden by the scanner, and a language
 // with no extractor never had its tests hidden in the first place.
 
 // GitignoreRule is one exclusion rule discovered from a .gitignore
-// file, scoped to the directory that declared it (
-// nested .gitignore files apply to their own subtree). Opaque
+// file, scoped to the directory that declared it (nested
+// .gitignore files apply to their own subtree). Opaque
 // outside this package — index/enum.go holds the slice Walk returns
 // only to hand it back to FilterWalked, never inspecting it — the same
 // shape defaultExclude and Scope.Exclude are normalised into
@@ -123,8 +121,7 @@ func baseRules(scope Scope) []GitignoreRule {
 // — Walk discovers deeper .gitignore files later, so a nested rule
 // naturally overrides a shallower one the same way real git layers
 // them — and scope.Exclude last, so an operator's own
-// .giraffe/exclude keeps the final say it already had before
-// .
+// .giraffe/exclude keeps the final say it already had.
 func walkedRules(scope Scope, gitignore []GitignoreRule) []GitignoreRule {
 	rules := defaultExcludeRules()
 	rules = append(rules, gitignore...)

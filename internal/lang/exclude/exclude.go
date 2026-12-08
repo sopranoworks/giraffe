@@ -6,8 +6,7 @@
 // the operator has said otherwise (below).
 //
 // This is the same chain-of-responsibility structure
-// already established and justified against design-review's
-// (order is load-bearing: this module must run first,
+// already established (order is load-bearing: this module must run first,
 // and a module can genuinely decline). Adding this module does not
 // reopen that choice; it is one more member of an already-justified
 // chain.
@@ -55,13 +54,12 @@ var knownExtensionless = []string{
 //
 // An operator assignment for f's own extension (assignments, from
 // LoadExtensions' own "ext:<x>" or "ext:<x> lang:<y>" lines — its own
-// file since , .giraffe/exclude before it
-// ) always wins over the deny list (
-// "a project that wants a .png indexed by name must be able to say
+// file now, .giraffe/exclude before it) always wins over the deny
+// list ("a project that wants a .png indexed by name must be able to say
 // so") — checked first, by presence in the map, not by whether its
 // value is non-empty: an assignment can say "index this" with no
 // language claim at all (lang is absent when
-// unknown by design, , and an index-only assignment must not
+// unknown by design, and an index-only assignment must not
 // be forced to invent one), which the map represents as the key
 // present with an empty value, not the key absent. Answered
 // handled=false so a later module, in practice file.Extract, still

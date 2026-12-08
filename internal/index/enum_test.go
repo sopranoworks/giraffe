@@ -73,12 +73,12 @@ func TestEnumCache_MalformedShapeIsDiscarded(t *testing.T) {
 	}
 }
 
-// TestRefresh_NewUntrackedFileAppearsAfterEnumCacheIsWarm
-// : the correctness case  names outright. A cache keyed
+// TestRefresh_NewUntrackedFileAppearsAfterEnumCacheIsWarm:
+// the correctness case. A cache keyed
 // on the git index (or on HEAD) alone would miss this — an untracked
 // file's appearance changes neither. discover always re-runs the
 // untracked half of enumeration fresh specifically so this cannot
-// regress into  "freshly written code reads as absent" failure.
+// regress into the "freshly written code reads as absent" failure.
 func TestRefresh_NewUntrackedFileAppearsAfterEnumCacheIsWarm(t *testing.T) {
 	root := gitRepo(t)
 	writeFile(t, root, "tracked.go", "package p\n\nfunc Tracked() {}\n")
@@ -229,8 +229,8 @@ func TestWalkCache_MalformedShapeIsDiscarded(t *testing.T) {
 	}
 }
 
-// TestRefresh_NoGitRoot_ProducesAnIndex, end to end: before , a root with
-// no .git at all made every enumeration call fail outright ("fatal: not
+// TestRefresh_NoGitRoot_ProducesAnIndex, end to end: a root with
+// no .git at all once made every enumeration call fail outright ("fatal: not
 // a git repository") — Refresh now indexes it via Walk alone.
 func TestRefresh_NoGitRoot_ProducesAnIndex(t *testing.T) {
 	root := t.TempDir()
@@ -306,9 +306,9 @@ func TestRefresh_WalkCacheWarmsAndPersists(t *testing.T) {
 	}
 }
 
-// TestFingerprintConfig_ChangesWithAssignments:
-// already put the exclude-pattern list into the enum cache's
-// fingerprint;  adds the assignments map, so an
+// TestFingerprintConfig_ChangesWithAssignments: the exclude-pattern
+// list was already in the enum cache's
+// fingerprint; the assignments map is added too, so an
 // operator adding or changing an ext:/lang: line — with the pattern
 // list byte-for-byte unchanged — still invalidates the cached tracked
 // enumeration.
@@ -336,8 +336,7 @@ func TestFingerprintConfig_ChangesWithAssignments(t *testing.T) {
 }
 
 // TestRefresh_NoGitRoot_HonorsGitignore (end to
-// end): the gap named precisely against   —
-// a no-git root now produces an index, but nothing read
+// end): the gap — a no-git root produced an index, but nothing read
 // .gitignore, so a bare build-output directory would have been walked
 // and indexed in full.
 func TestRefresh_NoGitRoot_HonorsGitignore(t *testing.T) {
@@ -362,8 +361,7 @@ func TestRefresh_NoGitRoot_HonorsGitignore(t *testing.T) {
 
 // TestRefresh_GitRoot_UntrackedHalfHonorsGitignore is
 // TestRefresh_NoGitRoot_HonorsGitignore's counterpart for an ordinary
-// git repository's own untracked half — the condition
-// own  names precisely.
+// git repository's own untracked half.
 func TestRefresh_GitRoot_UntrackedHalfHonorsGitignore(t *testing.T) {
 	root := gitRepo(t)
 	writeFile(t, root, "tracked.go", "package p\n\nfunc Tracked() {}\n")
@@ -389,7 +387,7 @@ func TestRefresh_GitRoot_UntrackedHalfHonorsGitignore(t *testing.T) {
 // scanner_test.go's fixture of the same name (a
 // second occurrence, noted here rather than extracted — a third would
 // force it) — index has no access to scanner's unexported test helpers
-// across a package boundary, and  own submodule
+// across a package boundary, and these submodule
 // questions need an index-level (project resolution, Refresh)
 // assertion the scanner-level fixture cannot give by itself.
 func submoduleRepo(t *testing.T) string {
@@ -430,12 +428,12 @@ func submoduleRepo(t *testing.T) string {
 	return dir
 }
 
-// TestRefresh_SubmoduleContentsIndexedUnderTheirOwnProject
-// : a submodule's own go.mod is discovered as its own
+// TestRefresh_SubmoduleContentsIndexedUnderTheirOwnProject:
+// a submodule's own go.mod is discovered as its own
 // marker directory, the same as any other nested marker — no special
 // casing for submodules, decided and confirmed here rather than
 // assumed. The submodule's own gitlink entry must not itself produce a
-// bogus entry (the bug  fixes: before it, `sub` was
+// bogus entry (`sub` was once
 // dispatched through extraction as if it were a file).
 func TestRefresh_SubmoduleContentsIndexedUnderTheirOwnProject(t *testing.T) {
 	root := submoduleRepo(t)
@@ -498,11 +496,11 @@ func TestRefresh_EnumCacheInvalidatedByAssignmentChangeAlone(t *testing.T) {
 	}
 }
 
-// TestRunTrackedTree_RecursesIntoSubmodule_ReportsBlobHashes
-// : "a submodule is enumerated by git, inside itself" — a
+// TestRunTrackedTree_RecursesIntoSubmodule_ReportsBlobHashes:
+// "a submodule is enumerated by git, inside itself" — a
 // submodule's tracked files are resolved via its own `git ls-files -s`,
 // not the walker, and carry a real blob hash the way any other tracked
-// file does ( own walked-file route always reported BlobHash "").
+// file does (the earlier walked-file route always reported BlobHash "").
 func TestRunTrackedTree_RecursesIntoSubmodule_ReportsBlobHashes(t *testing.T) {
 	root := submoduleRepo(t)
 	metaCh := make(chan scanner.FileMeta, 64)
@@ -538,7 +536,7 @@ func TestRunTrackedTree_RecursesIntoSubmodule_ReportsBlobHashes(t *testing.T) {
 }
 
 // nestedSubmoduleRepo builds an outer repository whose submodule itself
-// contains a submodule —  "nested submodules are
+// contains a submodule — "nested submodules are
 // the same case recursively" — three repositories deep.
 func nestedSubmoduleRepo(t *testing.T) string {
 	t.Helper()
@@ -611,20 +609,19 @@ func TestRunTrackedTree_NestedSubmodule_RecursesAgain(t *testing.T) {
 	}
 }
 
-// TestRefresh_SubmoduleFileAddedAfterEnumCacheWarm_StillIndexed
-// :
+// TestRefresh_SubmoduleFileAddedAfterEnumCacheWarm_StillIndexed:
 // the outer enum cache's own fingerprint is the outer root's .git/index
 // mtime and size (fingerprintConfig/tryEnumCache) — it says nothing
 // about a submodule's own, separate .git/index, so a file added inside
 // a submodule after the outer cache is warm does not invalidate it.
 // runTrackedHalf's cache-hit path therefore replays the old
 // TrackedMetas without ever calling runTrackedTree again — but the new
-// file is not silently lost ( own "does not exist" rule): Walk
+// file is not silently lost (the "does not exist" rule): Walk
 // re-reads the submodule's own directory unconditionally every call (its
 // mtime moved when the new file was added), finds it, and — since the
 // stale tracked skip-set does not name it — FilterWalked reports it
 // through the walked route instead of the tracked one. Correct in
-// outcome, not in mechanism: named here, and in ,
+// outcome, not in mechanism: named here
 // as a real, disclosed nuance rather than claimed as a clean win.
 func TestRefresh_SubmoduleFileAddedAfterEnumCacheWarm_StillIndexed(t *testing.T) {
 	root := submoduleRepo(t)
@@ -650,10 +647,10 @@ func TestRefresh_SubmoduleFileAddedAfterEnumCacheWarm_StillIndexed(t *testing.T)
 // TestRunTrackedTree_UncheckedOutSubmodule_ContributesNothing: a
 // submodule registered in the outer index (a gitlink entry exists) but
 // never `git submodule update`d has no .git of its own — HasGitDir is
-// false, so this recursion contributes nothing for it, exactly as
-// names ("a submodule that is not checked out... contributes
+// false, so this recursion contributes nothing for it
+// ("a submodule that is not checked out... contributes
 // nothing here"). Whatever the directory does contain on disk is still
-// reachable through the walked half, unchanged from  — not
+// reachable through the walked half, unchanged — not
 // this function's concern.
 func TestRunTrackedTree_UncheckedOutSubmodule_ContributesNothing(t *testing.T) {
 	root := submoduleRepo(t)

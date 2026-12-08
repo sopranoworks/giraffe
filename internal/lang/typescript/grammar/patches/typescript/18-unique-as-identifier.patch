@@ -10,7 +10,7 @@ index f23c1b1..6e1cc1a 100644
          'boolean',
          'string',
          'symbol',
-+        'unique', // : `unique` of `unique symbol` is an identifier elsewhere (`i < unique.length`)
++        'unique', // `unique` of `unique symbol` is an identifier elsewhere (`i < unique.length`)
          'export',
          'object',
          'new',

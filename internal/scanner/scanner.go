@@ -9,8 +9,8 @@
 // Which route a call takes is this package's own decision, invisible to
 // a caller: enumeration returns a set of paths, and how it obtained
 // them is an implementation choice. Open then returns a File whose
-// content is read from disk only when a caller actually asks for it
-// . Language modules never open a file themselves;
+// content is read from disk only when a caller actually asks for it.
+// Language modules never open a file themselves;
 // they receive File values.
 package scanner
 
@@ -48,8 +48,8 @@ type FileMeta struct {
 }
 
 // File is one file's resolved identity, as delivered to a language
-// module. Content is not carried on the value itself
-// : a module gets it only by calling Content(), so a module that
+// module. Content is not carried on the value itself:
+// a module gets it only by calling Content(), so a module that
 // never needs content — the exclusion module, the generic module —
 // never causes a read. Language modules still never touch the
 // filesystem themselves: the read behind Content is scanner's
@@ -101,7 +101,7 @@ func WithContent(path string, content []byte) File {
 
 // Scope selects what enumeration considers: the paths left out.
 // Extension — or extensionless shape — no longer gates the candidate
-// set itself (extended by ): every path
+// set itself: every path
 // exclusion leaves standing is a candidate, full stop. Which of those a
 // language module actually wants, including whether to exclude it from
 // the index entirely, is decided downstream, per file, by the
@@ -188,8 +188,8 @@ func statSize(root, relPath string) int64 {
 // streamGitLines runs git with args under root and calls onLine for
 // each line of stdout as it is read from the pipe, rather than
 // waiting for the whole process to exit before anything is available
-// — the streaming counterpart to a buffered git call (
-// "a subprocess's stdout is a pipe and can be read incrementally").
+// — the streaming counterpart to a buffered git call
+// ("a subprocess's stdout is a pipe and can be read incrementally").
 // onLine returning a non-nil error (a malformed line) stops the read
 // and kills the subprocess, rather than leaving it blocked writing
 // into a pipe nothing is draining anymore.
@@ -301,8 +301,8 @@ func StreamTracked(ctx context.Context, root, prefix string, scope Scope, onMeta
 }
 
 // FilterWalked applies scope's exclusion rules, whatever .gitignore
-// contributed (gitignore — Walk's own return value
-// ), and marker detection to paths Walk found — the filtering
+// contributed (gitignore — Walk's own return value),
+// and marker detection to paths Walk found — the filtering
 // step "one walker, two callers" shares, the same
 // per-path decision StreamTracked makes for its own git-sourced paths,
 // over Walk's output instead of git's. skip is checked first: the
@@ -311,7 +311,7 @@ func StreamTracked(ctx context.Context, root, prefix string, scope Scope, onMeta
 // — so a path already reported there is never
 // reconsidered here (a git repository's tracked and walked halves must
 // never emit the same path — nothing downstream de-duplicates). skip
-// is nil or empty for a root with no tracked half at all (
+// is nil or empty for a root with no tracked half at all (the
 // no-git case, where Walk covers everything). boundaries is Walk's own
 // other return value — every submodule root it found — threaded
 // through to included so a .gitignore rule declared outside a

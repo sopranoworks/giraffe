@@ -77,8 +77,8 @@ func TestProjectFor_UsesFallbackWhenNoMarkerOwnsTheFile(t *testing.T) {
 	}
 }
 
-// two nested directories with the same basename are two
-// projects, each named by its path — what  made an error.
+// Two nested directories with the same basename are two
+// projects, each named by its path — what was once an error.
 func TestProjectNames_SameBasenameTwoProjects(t *testing.T) {
 	dirs := MarkerDirs([]string{"cloud/telemetry/go.mod", "interop/telemetry/go.mod", "client/pkg/go.mod", "pkg/go.mod", "go.mod"})
 	names := ProjectNames(dirs, "rpc-kit")

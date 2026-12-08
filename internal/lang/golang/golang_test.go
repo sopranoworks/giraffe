@@ -175,8 +175,8 @@ func TestExtract(t *testing.T) {
 	}
 }
 
-// TestExtract_RangeIsTheDeclarationsOwnExtent ( for
-// the doc): every kind carries the line it ends on — a func through its
+// TestExtract_RangeIsTheDeclarationsOwnExtent: every kind carries
+// the line it ends on — a func through its
 // closing brace, a struct type through its closing brace, a spec inside
 // a group its own line only, a field its own line, a one-liner the same
 // line it starts on — and the range starts at the doc comment directly

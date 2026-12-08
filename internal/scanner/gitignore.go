@@ -23,7 +23,7 @@ import (
 // expense.
 //
 // Parsed by ParsePattern (pattern.go) — the one complete gitignore-syntax
-// parser  requires, shared verbatim with
+// parser, shared verbatim with
 // .giraffe/exclude (index.LoadExclude): globstar, escaping, anchoring,
 // directory-only patterns, negation, and their precedence are all
 // implemented there, not partially here. See ParsePattern's own doc

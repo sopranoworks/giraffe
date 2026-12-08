@@ -1,9 +1,9 @@
 // Package golang extracts index entries from Go source using go/parser:
-// standard library, pure Go, no type checking
-// . It reads only what a file's syntax gives it — top-level
+// standard library, pure Go, no type checking.
+// It reads only what a file's syntax gives it — top-level
 // declarations (exported and unexported), their methods and struct
 // fields, each one's kind, and the first line of its preceding doc
-// comment — plus, since , every call expression's called
+// comment — plus every call expression's called
 // name and line (see callSites) — and never touches the filesystem
 // itself; its input is a scanner.File it is handed.
 package golang
@@ -26,8 +26,8 @@ import (
 
 // Extensions lists the file extensions this module wants from the
 // scanner, and is also how it recognises a file as its own: the only
-// place ".go" is named (
-// no extension table outside a language module).
+// place ".go" is named
+// (no extension table outside a language module).
 var Extensions = []string{".go"}
 
 // langName is this module's own value for a produced entry's Lang
@@ -36,8 +36,8 @@ var Extensions = []string{".go"}
 const langName = "go"
 
 // Marker is this module's own root-marker basename — the file whose
-// presence in a directory means that directory is Go's own (
-// "recognising go.mod is Go's knowledge"). Used two ways, from
+// presence in a directory means that directory is Go's own
+// ("recognising go.mod is Go's knowledge"). Used two ways, from
 // one name: giraffe/internal/lang moves this module to the front of
 // the chain for files under a directory that has one, and
 // giraffe/internal/scanner's root discovery recognises it via
@@ -54,13 +54,13 @@ const (
 	scopePackage  = "package"
 )
 
-// Extract reports whether f is a Go file (its own extension check
-// ) and, if so, returns f's own entry (entry.FileEntry)
+// Extract reports whether f is a Go file (its own extension
+// check) and, if so, returns f's own entry (entry.FileEntry)
 // followed by one entry per top-level declaration: func, type, const,
 // var, method, and field, both exported and unexported
 // — each carries Scope and Exported accordingly. Grouped
 // declarations — type (...), const (...) — are expanded to one entry
-// per spec, matching what the sizing prototype in  undercounted.
+// per spec.
 //
 // handled is false, regardless of err, whenever this module is not the
 // right answer for f — a wrong extension, an
@@ -77,7 +77,7 @@ const (
 // type is carried as a second Position pair instead. Likewise a field's
 // Name is its own bare name, with its containing type as a second
 // Position pair. Two attributes, not one, precisely to avoid the
-// ranking risk  named: a qualified name would make every method
+// ranking risk: a qualified name would make every method
 // or field of a type substring-match a search for the type's own name,
 // burying the type declaration itself under its own members. A plain
 // method or field name only collides with a search word the way any
@@ -86,11 +86,11 @@ const (
 // calls is every call site in the file (callSites): the
 // same syntax walk, with no type checking — the name is the identifier
 // called, so a method and a function of one name are one name here,
-// which is the cost  reference search was always going to
+// which is the cost reference search was always going to
 // pay without go/types, and the reason a Call carries Via.
 //
-// A "_test.go" file is handled exactly like any other Go file (
-// the scanner no longer excludes it,  gap): its
+// A "_test.go" file is handled exactly like any other Go file
+// (the scanner no longer excludes it): its
 // declarations and call sites are extracted the same way, each entry
 // carrying Test true (isTestFile).
 func Extract(f scanner.File, project string, assignments map[string]string) (entries []entry.Entry, calls []entry.Call, handled bool, err error) {
@@ -544,8 +544,7 @@ func calledName(fun ast.Expr) (name, via string) {
 }
 
 // lastIdent is the rightmost identifier of a qualifier expression —
-// "m"
-// for m — or "" when the expression ends in something that is not a
+// "m" for m — or "" when the expression ends in something that is not a
 // name (a literal, an index, a func literal). The same descent as
 // calledName, since a call's result is qualified by what was called.
 func lastIdent(x ast.Expr) string {
@@ -585,8 +584,7 @@ func isTestFile(p string) bool {
 }
 
 // handles reports whether path is one this module claims, by
-// extension — checked here, inside the module, and nowhere else
-// .
+// extension — checked here, inside the module, and nowhere else.
 func handles(p string) bool {
 	for _, ext := range Extensions {
 		if strings.HasSuffix(p, ext) {
@@ -599,14 +597,14 @@ func handles(p string) bool {
 // lineRange renders a declaration's extent as 1-based line numbers —
 // the line it starts on and the line it ends on, inclusive — plus the
 // text of the declaration's own first line, trimmed of surrounding
-// whitespace ( for the end,  for the doc). The
+// whitespace. The
 // extent runs from doc's first line, when doc is non-nil, else from
 // node's Pos, through node's End: a func's doc and signature through
 // its closing brace, a type's the whole declaration, a spec's the spec
 // alone (never the group it sits in), a field's its own line(s). The
 // doc comment is inside the range because a caller who wants the
 // whole comment otherwise has to widen the start by a number it cannot
-// know;  had left it out, and the doc's first line appearing twice —
+// know; it was once left out, and the doc's first line appearing twice —
 // on the result line and at the top of what sed returns — is the
 // cheaper of the two. text is always node's own first line, never the
 // doc's: it is the fact that lets a caller discard a candidate

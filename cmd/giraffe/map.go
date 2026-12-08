@@ -43,7 +43,7 @@ import (
 // mapBound is how long the map may take, index build included. A
 // session-start hook delays the agent's first answer by however long it
 // runs, so this is the most a session pays for the map: a few seconds.
-// a repository whose first build is
+// A repository whose first build is
 // not done in time gets nothing from that session, the build goes on in
 // a detached prepare, and the next session gets its map.
 var mapBound = 5 * time.Second

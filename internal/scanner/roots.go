@@ -6,8 +6,8 @@ import (
 	"strings"
 )
 
-// markerNames are the root markers scanner recognises on its own
-// : every ecosystem giraffe has no
+// markerNames are the root markers scanner recognises on its own:
+// every ecosystem giraffe has no
 // registered language module for yet, so there is no module to move
 // this knowledge into. go.mod is deliberately not here — it moved to
 // golang.Marker ("recognising go.mod is Go's
@@ -69,8 +69,8 @@ func OwningDir(relPath string, markerDirs []string) string {
 // rootBase for a marker at the scan root itself (path.Base(".") is not
 // useful). A path is unique where a basename is not: gcp/observability
 // and interop/observability, client/pkg and pkg are two projects each,
-// as a multi-module repository has them ( made two
-// basenames alike an error, and no index was built at all). A caller
+// as a multi-module repository has them (two basenames alike were
+// once an error, and no index was built at all). A caller
 // still types the last element alone — --query 'project:util' selects
 // every project whose name ends in util (query.Filter.Match).
 //

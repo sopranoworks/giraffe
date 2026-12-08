@@ -104,7 +104,7 @@ func TestOpenStore_MissingStoreIsNotAnError(t *testing.T) {
 }
 
 // TestOpenStore_NotABoltFileIsDiscarded (carried over to the
-// binary store per ): a file that does not even open as a bbolt
+// binary store): a file that does not even open as a bbolt
 // database — a previous giraffe version's text cache sitting at the
 // same path, or on-disk corruption — is discarded and rebuilt from
 // scratch, never partially recovered.
@@ -157,7 +157,7 @@ func TestOpenStore_SchemaMismatchIsDiscarded(t *testing.T) {
 	}
 }
 
-// TestStore_DeterministicOutput (restated for a bbolt file by
+// TestStore_DeterministicOutput (restated for a bbolt file:
 // not for merging, but so the same tree provably produces the
 // same result): building the same logical content twice, in the same
 // process or a fresh one, must not depend on Go's randomised map

@@ -21,11 +21,11 @@ import (
 // declarations out of file content, so there are none to report — only
 // the fact that the file itself exists and is addressable by name.
 // lang is the operator's own assignment for f's extension
-// (index.LoadExtensions — its own file since ,
+// (index.LoadExtensions — its own file now,
 // .giraffe/exclude before it) if one exists — the only tier that can
 // label a file giraffe has no extractor for at all — or "" when none
 // applies, including when the operator assigned the extension without
-// a language claim ( "ext:<x>" alone): that case
+// a language claim ("ext:<x>" alone): that case
 // reads back from assignments as an empty string the same way "not
 // assigned" would, which is correct here — file.Extract's own contract
 // with a caller is "the label, or unknown", and an operator who

@@ -195,7 +195,7 @@ func TestFormat_UndocumentedReportedByScope(t *testing.T) {
 	}
 	s := Summarize(slices.Values(entries), "abc1234", 0, nil, nil, nil)
 	out := Format(s, nil)
-	// one mixed count reads as a regression that did not
+	// One mixed count reads as a regression that did not
 	// happen once package-scope entries (documented far less often)
 	// join the index. Report both, without adding separate labels.
 	if !strings.Contains(out, "undocumented 1 exported, 2 package") {
@@ -228,7 +228,7 @@ func TestFormat_TryNextOnlyRendersWhenEmptyAndPopulated(t *testing.T) {
 
 // TestFormat_FileEntriesDoNotCountAsUndocumented: a file
 // entry always carries Doc "" and Exported true, but it is not a
-// declaration  governs — counting it would inflate "undocumented
+// declaration — counting it would inflate "undocumented
 // exported" with something that was never meant to carry documentation.
 func TestFormat_FileEntriesDoNotCountAsUndocumented(t *testing.T) {
 	entries := []entry.Entry{
@@ -278,8 +278,8 @@ func TestFormat_LangOmittedForASingleKnownLanguageIndex(t *testing.T) {
 	}
 }
 
-// TestFormat_ExtOmittedWhenRecoverableFromLang_PrintedWhenItVaries
-// : ext is dropped when a language declares (in this index)
+// TestFormat_ExtOmittedWhenRecoverableFromLang_PrintedWhenItVaries:
+// ext is dropped when a language declares (in this index)
 // exactly one extension — recoverable from lang alone — and printed
 // when the same lang was observed with more than one, or when lang is
 // unknown and ext is all there is.
@@ -336,7 +336,7 @@ func TestFit_PreambleLenCountsTowardBudget(t *testing.T) {
 	}
 }
 
-// TestFit_Page (after  offset): page 2 begins at
+// TestFit_Page: page 2 begins at
 // the entry after page 1's last, and the remainder shrinks by exactly
 // what page 1 showed — paging is a walk over the existing ranking, not
 // a second search with its own truncation count.
@@ -372,8 +372,7 @@ func TestFit_PageBeyondEnd(t *testing.T) {
 // budget fits fewer than PageSize results on a page, the next page
 // starts where it stopped. Before, page N began at entry (N-1)*PageSize
 // regardless, and the entries between the budget's cut and that point
-// were on no page: on  `giraffe find prefix` showed two
-// results on page 1, one on page 2, and five in between never.
+// were on no page.
 func TestFit_EveryResultOnExactlyOnePage(t *testing.T) {
 	var matches []entry.Entry
 	for i := 0; i < 20; i++ {
@@ -402,7 +401,7 @@ func TestFit_EveryResultOnExactlyOnePage(t *testing.T) {
 	}
 }
 
-// TestFormatFrom_Page (replacing  --offset): page 1
+// TestFormatFrom_Page (replacing --offset): page 1
 // (Format's default) shows the first PageSize results and reports its
 // own position in ## truncated; page 2 picks up exactly where page 1's
 // budget stopped, in the same unit.
@@ -509,11 +508,10 @@ func TestFormat_NoZeroLanguages(t *testing.T) {
 	}
 }
 
-// TestResultLine_SizeAndDeclCount ( for size
-// on every file): a file result always prints size:, since the caller's
+// TestResultLine_SizeAndDeclCount: a file result always prints size:, since the caller's
 // next move with a file is to read it whole or not, and prints
 // declarations: only when it holds enough of them to be worth narrowing
-// with --query —  "only when it discriminates" applied to the
+// with --query — "only when it discriminates" applied to the
 // one of the two that has a threshold.
 func TestResultLine_SizeAndDeclCount(t *testing.T) {
 	tests := []struct {
@@ -628,7 +626,7 @@ func TestFormatWords(t *testing.T) {
 	}
 }
 
-// a result prints the doc line the search words are on,
+// A result prints the doc line the search words are on,
 // else the first.
 func TestDocLine_TheLineTheWordsAreOn(t *testing.T) {
 	e := entry.Entry{Doc: "Ship sends msg.", DocText: "Ship sends msg.\nA full queue sends it to the overflow.\nSee Hold."}
@@ -640,7 +638,7 @@ func TestDocLine_TheLineTheWordsAreOn(t *testing.T) {
 	}
 }
 
-// a result from a test file carries test:true, and
+// A result from a test file carries test:true, and
 // one from production code says nothing.
 func TestResultLine_TestOnlyWhenTrue(t *testing.T) {
 	e := entry.Entry{Path: "a/x_test.go", Name: "TestX", Kind: "func", Line: 3, EndLine: 5, Exported: true, Test: true}
@@ -667,7 +665,7 @@ func TestResultLine_ProjectByLastName(t *testing.T) {
 	}
 }
 
-// TestFormat_CallersLine (extended by  for each
+// TestFormat_CallersLine (extended for each
 // site's own text): a result with callers prints them under its doc
 // line, one site a line as path:line: text, at most maxCallers with
 // the rest counted; a result with none prints no such block; ## source
@@ -750,8 +748,8 @@ func TestTruncated_PrintsPasteableCommands(t *testing.T) {
 	}
 }
 
-// TestFormat_SourceLongerThanItsRoomShowsTheLinesCarryingTheWords
-// : a declaration longer than ## source's room prints
+// TestFormat_SourceLongerThanItsRoomShowsTheLinesCarryingTheWords:
+// a declaration longer than ## source's room prints
 // its head, then the numbered lines of the rest that carry the other
 // words of the call, most words first, then the sed for the rest.
 func TestFormat_SourceLongerThanItsRoomShowsTheLinesCarryingTheWords(t *testing.T) {
@@ -808,7 +806,7 @@ func TestFormat_CallersElsewhere(t *testing.T) {
 	}
 }
 
-// every word's answer is the one call, so its next page
+// Every word's answer is the one call, so its next page
 // and narrowings are the same commands; a page prints each once.
 func TestFormatWords_CommandPrintedOnce(t *testing.T) {
 	var many []entry.Entry
@@ -828,7 +826,7 @@ func TestFormatWords_CommandPrintedOnce(t *testing.T) {
 	}
 }
 
-// a none: word whose files' text was searched says what
+// A none: word whose files' text was searched says what
 // that search found — nowhere, or where — instead of leaving it to grep.
 func TestFormatWords_NoneWithText(t *testing.T) {
 	s := Summary{Commit: "abc1234", Symbols: 10, Call: Call{Words: []string{"telex"}}}
@@ -842,7 +840,7 @@ func TestFormatWords_NoneWithText(t *testing.T) {
 	}
 }
 
-// a page where a word was found nowhere says what the
+// A page where a word was found nowhere says what the
 // repository is made of — its top-level directories, each with its doc
 // line — and a page where every word was found does not.
 func TestFormatWords_LayoutOnNowhere(t *testing.T) {
@@ -866,7 +864,7 @@ func TestFormatWords_LayoutOnNowhere(t *testing.T) {
 	}
 }
 
-// a declaration the code calls lists the code's sites
+// A declaration the code calls lists the code's sites
 // and counts the tests'; one only tests call lists the tests'.
 func TestCallersLine_TestsCounted(t *testing.T) {
 	code := entry.Call{Path: "a/a.go", Line: 3, In: "F", Text: "X()"}
@@ -886,7 +884,7 @@ func TestCallersLine_TestsCounted(t *testing.T) {
 	}
 }
 
-// a page carries its top result's file whole, numbered,
+// A page carries its top result's file whole, numbered,
 // under ## file, on page 1 only.
 func TestFormatWords_FileSection(t *testing.T) {
 	s := Summary{Commit: "abc1234", Symbols: 1, Call: Call{Words: []string{"x"}}, File: &FileText{Path: "a/b.go", Lines: []string{"package b", "func X() {}"}}}

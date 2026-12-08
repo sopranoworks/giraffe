@@ -69,8 +69,8 @@ func TestExtract_GenericModuleUsesOperatorAssignment(t *testing.T) {
 	}
 }
 
-// TestExtract_SameExtensionDifferentLanguageFallsThrough
-// : a .go file whose content is not valid Go is declined by the go
+// TestExtract_SameExtensionDifferentLanguageFallsThrough:
+// a .go file whose content is not valid Go is declined by the go
 // module (its own extension matched, its content did not) and still
 // produces a file entry via the generic module, with the parse error
 // surfaced as declined rather than dropped.
@@ -91,8 +91,8 @@ func TestExtract_SameExtensionDifferentLanguageFallsThrough(t *testing.T) {
 	}
 }
 
-// TestExtract_ExcludedExtensionProducesNoEntryAndIsNeverRead
-// : a denied extension is claimed by the exclusion module —
+// TestExtract_ExcludedExtensionProducesNoEntryAndIsNeverRead:
+// a denied extension is claimed by the exclusion module —
 // no entries at all, not even the generic module's file entry — and,
 // since scanner.Open defers the read, a file that does not even exist
 // on disk still succeeds with no error, proving the content was never
@@ -137,8 +137,8 @@ func TestRegisteredMarkers_NamesGoModOnce(t *testing.T) {
 	}
 }
 
-// TestOrderExtractionModules_MarkerMatchMovesToFront
-// : against a synthetic module set — independent of how many real
+// TestOrderExtractionModules_MarkerMatchMovesToFront:
+// against a synthetic module set — independent of how many real
 // language modules are registered today — the module whose own marker
 // is present in dirMarkers moves to the front, and modules that do not
 // match keep their relative registration order.
@@ -152,8 +152,8 @@ func TestOrderExtractionModules_MarkerMatchMovesToFront(t *testing.T) {
 	wantOrder(t, got, "b", "a", "c")
 }
 
-// TestOrderExtractionModules_NoClaimKeepsRegistrationOrder (
-// "a simple single-language repository is unaffected — the
+// TestOrderExtractionModules_NoClaimKeepsRegistrationOrder
+// ("a simple single-language repository is unaffected — the
 // chain is short and the answer is the same either way"): with no
 // marker present, or dirMarkers nil, order is left exactly as
 // registered.

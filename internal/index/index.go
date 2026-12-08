@@ -1,8 +1,8 @@
 // Package index maintains giraffe's cache: one bbolt file per root
 // holding extracted entries, the freshness fingerprint that avoids
 // re-parsing unchanged files, and a name-trigram posting list that
-// narrows substring search without visiting every entry
-// . The store is local and
+// narrows substring search without visiting every entry.
+// The store is local and
 // disposable, never committed and never shared: a clone arrives with
 // none, the first `find` builds it, and it is discarded and rebuilt
 // whole the moment its schema version does not match — see store.go's
@@ -18,7 +18,7 @@ import (
 // Dir is where giraffe's own files live, at the repository root: hand-
 // written configuration directly under it (roots, exclude — authored,
 // and the operator's choice whether to commit them), the derived cache
-// under cacheDir (never committed — : "make the split obvious from
+// under cacheDir (never committed: "make the split obvious from
 // the layout, a directory the operator can ignore wholesale").
 const Dir = ".giraffe"
 
@@ -27,7 +27,7 @@ const Dir = ".giraffe"
 const cacheDir = "cache"
 
 // Record is one file's extraction-cache entry (unaffected by
-// storage change): its freshness fingerprint — mtime and size —
+// the storage change): its freshness fingerprint — mtime and size —
 // and the ids of the entries extracted from it last time it was read,
 // looked up in the store's entries bucket rather than carried inline.
 type Record struct {

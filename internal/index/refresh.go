@@ -10,16 +10,14 @@ import (
 	"github.com/sopranoworks/giraffe/internal/scanner"
 )
 
-// Stats summarises one Refresh call —
-// (index size, generation time are measured by
-// the caller around Refresh; these are the counts Refresh itself is
-// positioned to know).
+// Stats summarises one Refresh call: the counts Refresh itself is
+// positioned to know.
 type Stats struct {
 	Reused int // files whose stat matched their store record, left untouched this run
 
 	// Dispatched counts files actually sent through lang.Extract this
-	// run (named for exactly what it counts: since
-	// , a file the generic module handles is dispatched
+	// run (named for exactly what it counts: a file the generic
+	// module handles is dispatched
 	// without ever being opened, so "files read" and "files dispatched"
 	// are different numbers, and this is the second, not the first).
 	Dispatched  int
@@ -28,9 +26,8 @@ type Stats struct {
 
 	// KeysWritten counts distinct bbolt keys the write transaction
 	// actually touched — 0 on the fast path, where no transaction runs
-	// at all.
-	// "5 files changed" must write on the order
-	// of those files' entries and postings, not the whole store.
+	// at all. A change of a few files must write on the order of those
+	// files' entries and postings, not the whole store.
 	KeysWritten int
 }
 
@@ -41,12 +38,12 @@ type Stats struct {
 //
 // Freshness is decided by stat — mtime and size — over the candidate set
 // scanner.List already resolved, exactly as before; only what a
-// hit or miss does next changed with . When nothing at all
+// hit or miss does next changed. When nothing at all
 // needs to change — every extractable file's stat matches its store
 // record, no file has appeared or disappeared, and the enumeration cache
 // is still fresh — Refresh opens the existing store read-only and
 // returns it untouched: no entry is decoded, no write transaction
-// happens (the fast path  exists for).
+// happens (the fast path).
 //
 // Anything else is a differential update, not a rewrite: only the files
 // that actually changed have their own entries and trigram postings
@@ -57,7 +54,7 @@ type Stats struct {
 // content can reassign projects without any extractable file's own stat
 // moving) — those still rebuild the whole store from scratch, via the
 // same differential mechanism with every scanned file treated as
-// changed and nothing to remove ( discard-and-rebuild ethos:
+// changed and nothing to remove (the discard-and-rebuild ethos:
 // one mechanism, not a full-rewrite path kept separately in step).
 func Refresh(ctx context.Context, root string, scope scanner.Scope, assignments map[string]string) (*Store, Stats, error) {
 	ro, roOK, err := openStore(root, true)
@@ -72,7 +69,7 @@ func Refresh(ctx context.Context, root string, scope scanner.Scope, assignments 
 		}()
 	}
 
-	// The pipeline (extended by ; see
+	// The pipeline (see
 	// pipeline.go) is Refresh's own concurrency boundary: it enumerates,
 	// classifies, dispatches whatever actually needs (re-)extraction
 	// through a fixed pool of extract workers, and resolves markerDirs
@@ -85,13 +82,12 @@ func Refresh(ctx context.Context, root string, scope scanner.Scope, assignments 
 	fallbackProject := filepath.Base(root)
 
 	// A first run, or a stale or unreadable store being rebuilt from
-	// scratch ( discard-and-rebuild path): there is no prior
+	// scratch (the discard-and-rebuild path): there is no prior
 	// store to read, so nothing needs the whole corpus's changes in
 	// memory at once — each file's contribution goes straight from the
 	// pipeline into a fresh store's batch, in path order, and is
-	// committed in bounded transactions (commitBatch).
-	// The one transaction this replaced held  whole index
-	// as bbolt nodes at once.
+	// committed in bounded transactions (commitBatch), not in one
+	// transaction that holds the whole index as bbolt nodes at once.
 	if !roOK {
 		target, err := createStore(root)
 		if err != nil {
@@ -142,8 +138,8 @@ func Refresh(ctx context.Context, root string, scope scanner.Scope, assignments 
 	stats.Reused = result.unchanged
 
 	// Every path the store already knows about that this call did not
-	// see at all is gone — deleted, or newly excluded (
-	//"entries belonging to deleted files: removed").
+	// see at all is gone — deleted, or newly excluded
+	// ("entries belonging to deleted files: removed").
 	var deletes []string
 	for _, p := range ro.filePaths() {
 		if !result.currentPaths[p] {
@@ -151,7 +147,7 @@ func Refresh(ctx context.Context, root string, scope scanner.Scope, assignments 
 		}
 	}
 
-	// The zero-decode, zero-write fast path (extended by
+	// The zero-decode, zero-write fast path (extended
 	// from "no entry decoded" to "no key touched at
 	// all"): nothing about any file, or the enumeration cache, needs to
 	// change, so the existing store is returned exactly as it was
@@ -192,7 +188,7 @@ func Refresh(ctx context.Context, root string, scope scanner.Scope, assignments 
 // Shared by LoadExtensions and LoadRoots: both are "a small list of
 // strings in a .giraffe/ file, one per line" — found by running
 // `giraffe find exclude` before writing LoadRoots and
-// factored out , rather than writing LoadRoots as a second
+// factored out, rather than writing LoadRoots as a second
 // near-identical reader beside what was then LoadExclude. LoadExclude
 // itself (above) no longer uses this: gitignore syntax defines its own
 // blank/comment/trim rules, applied by ParsePattern, and pre-processing
@@ -239,18 +235,17 @@ func readLinesAt(path string) (lines []string, lineNos []int, err error) {
 //
 // Operator language assignments ("ext:<x>", "ext:<x> lang:<y>") no
 // longer live here ("extension definitions are
-// not exclusion rules") — see LoadExtensions, extensions.go. Before
+// not exclusion rules") — see LoadExtensions, extensions.go. Previously
 // they were distinguished from exclusion patterns by line
 // shape, which is exactly why exclude could not simply be gitignore
 // syntax; moving them out removes that conflict entirely, and with it
-// hard-error path for exclude specifically (an assignment
+// the hard-error path for exclude specifically (an assignment
 // mistyped in exclude is now just an ordinary, unparseable-or-not
 // gitignore line — LoadExtensions keeps its own hard error for its own
 // file, where the fixed assignment grammar is everything the file has).
 //
 // Hand-written, unlike everything under cacheDir: authored by the
-// operator, and theirs to commit or not — portable and committable
-// .
+// operator, and theirs to commit or not — portable and committable.
 func LoadExclude(root string) (patterns []scanner.Pattern, err error) {
 	data, err := os.ReadFile(filepath.Join(root, Dir, "exclude"))
 	if os.IsNotExist(err) {
@@ -274,7 +269,7 @@ func LoadExclude(root string) (patterns []scanner.Pattern, err error) {
 // include in this invocation's search. A missing file means this
 // invocation searches only its own root.
 //
-// This is the mechanism proposed for  and confirmed by
+// This is the mechanism proposed, and confirmed by
 // the operator: a local, uncommitted list — which sibling checkouts
 // exist is a fact about this machine, not this project, so it stays out
 // of the cache directory (it is hand-written, not derived) but is still

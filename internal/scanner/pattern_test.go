@@ -186,7 +186,7 @@ func TestParsePattern_GlobstarInterior(t *testing.T) {
 
 // TestParsePattern_OtherConsecutiveAsterisksDegradeToSingleStar:
 // gitignore(5) calls this case invalid; this parser degrades to
-// single-segment matching rather than erroring ( own forward-
+// single-segment matching rather than erroring (a forward-
 // compatibility posture applied to an already-undefined case).
 func TestParsePattern_OtherConsecutiveAsterisksDegradeToSingleStar(t *testing.T) {
 	p := mustPattern(t, "a**b.txt")

@@ -16,7 +16,7 @@ import (
 // persists in the same store, decoded the same defensive way. Every
 // line names its own directory rather than relying on a "most recently
 // declared directory" the way a nested format would, so decode order
-// never matters ( is about output determinism, not input order,
+// never matters (determinism is about output, not input order,
 // but a decoder that depended on line order would be a second,
 // needless source of nondeterminism to reason about).
 func encodeWalkCache(w scanner.WalkCache) []byte {
@@ -24,7 +24,7 @@ func encodeWalkCache(w scanner.WalkCache) []byte {
 	for d := range w.Dirs {
 		dirs = append(dirs, d)
 	}
-	sort.Strings(dirs) //
+	sort.Strings(dirs)
 
 	var buf strings.Builder
 	for _, d := range dirs {

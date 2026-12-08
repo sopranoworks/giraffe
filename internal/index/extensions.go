@@ -12,8 +12,8 @@ import (
 // that can know a project's own convention (".inc" is C here, assembler
 // there), and the only tier that can say "index this" without also
 // having to say what it is. Separated from exclusion
-// patterns into their own file and their own format (
-// "extension definitions are not exclusion rules") — before
+// patterns into their own file and their own format
+// ("extension definitions are not exclusion rules") — previously
 // they lived in .giraffe/exclude, told apart from exclusion
 // patterns only by line shape, which is exactly why exclude could not
 // simply be gitignore syntax.
@@ -62,7 +62,7 @@ func globalConfigDir() string { return gconfig.Dir() }
 // contributes nothing and is not an error (readLinesAt's own
 // convention). A line that is not a well-formed "ext:<value>" or
 // "ext:<value> lang:<value>" assignment is a hard error naming the file
-// and the line ( own reasoning, kept here: this file's
+// and the line (this file's
 // grammar is a small, fixed one — every real line in it starts "ext:",
 // so a line that starts that way but does not parse is always a typo,
 // never a plausible something-else the way an ordinary .gitignore-syntax

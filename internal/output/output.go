@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	// PageSize is how many results a page holds at most ( "8
-	// results"); a --page is that many entries into the ranking, and the
+	// PageSize is how many results a page holds at most; a
+	// --page is that many entries into the ranking, and the
 	// window a caller enriches before printing (main attaches callers
 	// to exactly the page's entries) is this wide.
 	PageSize   = 8
@@ -28,14 +28,13 @@ const (
 	minShareResults = 3
 	minShareBudget  = 1000
 
-	// declCountThreshold gates declarations: on a file result
-	//: a caller deciding whether to open the file or narrow
+	// declCountThreshold gates declarations: on a file result:
+	// a caller deciding whether to open the file or narrow
 	// it first with --query wants to know when it holds unusually many,
 	// and only then.
 	//
-	// size: has no threshold any more.  set one at 100,000
-	// bytes;
-	// while the decision it exists for — cat the file, or sed the range
+	// size: has no threshold any more: the decision it exists for —
+	// cat the file, or sed the range
 	// a result line names — is one every file result faces. So every
 	// file result carries it: " size:6837" is ten bytes or so, on file
 	// entries only, against a 2,000-byte page.
@@ -58,8 +57,8 @@ type Source struct {
 	Lines []string
 }
 
-// FileText is a whole file a page carries under ## file
-// : its repo-relative path and its lines.
+// FileText is a whole file a page carries under ## file:
+// its repo-relative path and its lines.
 type FileText struct {
 	Path  string
 	Lines []string
@@ -92,7 +91,7 @@ func outlineSection(o *Outline) string {
 	return b.String()
 }
 
-// sourceBudget bounds ## source the way byteBudget bounds a page.
+// sourceBudget bounds ## source the way byteBudget bounds a page:
 // 6000, so a declaration typed exactly — a hundred-line method —
 // prints whole rather than cut at its head, where the reader then
 // opened the file for the rest.
@@ -105,8 +104,7 @@ const sourceBudget = 6000
 // carry the other search words — the most words first, each with its
 // line number the way grep -n prints one — into the other half, and
 // ends with the count of lines left and the sed that prints them from
-// where the head stopped; nothing after it prints.
-// The words are the call's own, matched as text, the way
+// where the head stopped; nothing after it prints. The words are the call's own, matched as text, the way
 // everything else on the page is.
 func sourceSection(sources []Source, words []string) string {
 	var b strings.Builder
@@ -201,13 +199,13 @@ func wordLines(lines []string, first int, lowerWords []string) []wordLine {
 	return out
 }
 
-// Summary is the evidence carried on the always-present ## index line: it
-// is what the caller pastes into a report to show the command actually
-// ran, so it is whole-index totals, not counts scoped to one query. Dispatched is the
+// Summary is carried on the always-present ## index line, which shows
+// the command actually ran, so it is whole-index totals, not counts
+// scoped to one query. Dispatched is the
 // one field that is specific to this invocation (how much work this run
 // actually did) — named for exactly what it counts:
 // files sent through lang.Extract this run, not files actually read.
-// Since  the two are different numbers (a file the
+// The two are different numbers (a file the
 // generic module handles is dispatched without ever being opened), and
 // "Reparsed" claimed the second when it always meant the first.
 type Summary struct {
@@ -215,10 +213,10 @@ type Summary struct {
 	Symbols  int
 	Packages int
 	// UndocumentedExported and UndocumentedPackage report the
-	// quality measure separately by scope: one
+	// count of undocumented declarations separately by scope: one
 	// mixed count reads as a regression the moment unexported
 	// declarations — documented far less consistently — join the index,
-	// when the exported figure (what  actually governs) has not
+	// when the exported figure has not
 	// moved at all.
 	UndocumentedExported int
 	UndocumentedPackage  int
@@ -243,17 +241,17 @@ type Summary struct {
 	// still benefits from ext distinguishing .h from .cpp even though
 	// lang itself never needs printing.
 	ExtVaries map[string]bool
-	// Call is the find call this answer is for, as typed
-	//: every command the answer prints to be typed back is
+	// Call is the find call this answer is for, as typed:
+	// every command the answer prints to be typed back is
 	// composed from it, in the one grammar.
 	Call Call
 	// Sources are the declarations whose name is exactly one of the
-	// search words, with their text ( ##
-	// source): printed under ## source after the answers, within
+	// search words, with their text:
+	// printed under ## source after the answers, within
 	// sourceBudget.
 	Sources []Source
-	// File is the answer's top result when that result is a small file
-	//, whole: a file is the one result whose text the
+	// File is the answer's top result when that result is a small file,
+	// whole: a file is the one result whose text the
 	// page otherwise only names. Page 1 only; nil otherwise.
 	File *FileText
 	// TopOutline is the declarations of the file the several-word
@@ -262,7 +260,7 @@ type Summary struct {
 	// Page 1 only; nil when there is none.
 	TopOutline *Outline
 	// Languages and ByExt are the two ## index breakdowns:
-	// what turns "0 symbols" into "unknown 181099" for a repository
+	// what turns "0 symbols" into "unknown N" for a repository
 	// giraffe cannot extract from at all, plus the raw
 	// extension counts underneath it — a fact requiring no judgement,
 	// unlike the guess an extension-to-language table would encode.
@@ -279,8 +277,7 @@ type Summary struct {
 	Notices    []string // other non-fatal cautions (e.g. an unignored local cache); rendered as-is
 	Exclusions []string
 	// TryNext is a short, evidence-backed direction offered only when a
-	// find call returned zero results ( fan-out;  third
-	// question is browsing, but an empty vocabulary search has to say
+	// find call returned zero results (an empty vocabulary search has to say
 	// what to try instead). Never fabricated: populated only from
 	// something actually observed in the index (query.Suggest).
 	TryNext []string
@@ -302,7 +299,7 @@ func Summarize(entries iter.Seq[entry.Entry], commit string, dispatched int, war
 	dirDoc := make(map[string]string)
 	dirDocDepth := make(map[string]int)
 	// One pass over the whole entry set computes every whole-index total
-	// wants on the ## index line (entries stream lazily
+	// on the ## index line (entries stream lazily
 	// from the store here — this still visits every entry, since these
 	// are whole-index totals regardless of any query, but nothing beyond
 	// the entry currently being summed is ever resident at once, unlike
@@ -338,10 +335,10 @@ func Summarize(entries iter.Seq[entry.Entry], commit string, dispatched int, war
 			}
 			extsByLang[e.Lang][e.Ext] = true
 		}
-		// A file entry is not a declaration  governs;
+		// A file entry is not a declaration;
 		// counting its always-empty Doc would inflate "undocumented
 		// exported" with something that was never meant to carry
-		// documentation, undermining the accuracy  just fixed.
+		// documentation.
 		if e.Doc == "" && e.Kind != entry.KindFile {
 			if e.Exported {
 				undocExported++
@@ -418,11 +415,9 @@ func layoutLines(counts map[string]int, docs map[string]string) []string {
 }
 
 // maxBreakdownShown caps how many buckets ## index names outright in
-// either breakdown line ("keep the line readable — it is
-// pasted into every report"), the same response-budget instinct
+// either breakdown line, to keep the line readable: the same response-budget instinct
 // already applies to a result line, extended here to a summary line
-// for a repository with many languages or many extensions at once
-// (" 'cap at 6 with a +N tail' is a reasonable precedent").
+// for a repository with many languages or many extensions at once.
 const maxBreakdownShown = 6
 
 // unknownLang labels, in the ## index breakdown only, the bucket of
@@ -434,7 +429,7 @@ const unknownLang = "unknown"
 
 // noExt labels, in the ## index by-ext breakdown only, the bucket of
 // files with no extension at all (Ext == "") — the known-extensionless
-// files  named and internal/lang/exclude now recognises
+// files internal/lang/exclude now recognises
 // (Makefile, LICENSE, ...). Display text, not an attribute value, the
 // same way unknownLang is not.
 const noExt = "(none)"
@@ -446,7 +441,7 @@ const noExt = "(none)"
 // materialized slice a second and third time — see Summarize.
 
 // breakdownLine renders a counts map as "key N | key N | ... | +M more"
-// (pipe-separated, matching  own worked example),
+// (pipe-separated),
 // sorted by count descending then key, capped at maxBreakdownShown.
 // Shared by languageBreakdown and extBreakdown: both
 // are "sort a distribution, cap it, join it" with nothing
@@ -485,18 +480,15 @@ func Format(s Summary, matches []entry.Entry) string {
 }
 
 // FormatFrom renders the full answer for one find call, at page (--page,
-// ; 1-indexed, page 1 is the top of the ranking). A page
+// 1-indexed, page 1 is the top of the ranking). A page
 // beyond the last is not an error — it renders like a query with nothing
 // left to show, the same as `page` being out of range for any other
 // paginated listing.
 //
-// own history:  shipped --offset, a count of entries to
+// An earlier --offset was a count of entries to
 // skip — a unit that matched nothing giraffe ever displays, so a caller
-// who had just been shown "353 more" had to invent the arithmetic to turn
-// that into a number to type.  replaces it outright (
-// named it disposable: "it shipped  ago and
-// nothing depends on it" — confirmed here: grep for --offset outside
-// output.go/main.go/main_test.go before this change found nothing).
+// who had just been shown "N more" had to invent the arithmetic to turn
+// that into a number to type. --page replaces it outright.
 // `--page` is the unit `## truncated` now displays (see truncatedLine),
 // so the number a caller reads is the number they type — no multiply,
 // no second flag to learn. page and pageSize convert to fit's own
@@ -580,8 +572,8 @@ func FormatWords(s Summary, answers []WordAnswer, page int) string {
 	if s.ByExt != "" {
 		fmt.Fprintf(&b, "by ext:    %s\n", s.ByExt)
 	}
-	// ## layout follows the index block, ahead of the answers
-	//: a reader who cuts the page short (head -100) still
+	// ## layout follows the index block, ahead of the answers:
+	// a reader who cuts the page short (head -100) still
 	// has what the repository is made of when a word was found nowhere.
 	if len(s.Layout) > 0 && page == 1 && anyNowhere(answers) {
 		b.WriteString("\n## layout\n")
@@ -590,7 +582,7 @@ func FormatWords(s Summary, answers []WordAnswer, page int) string {
 		}
 	}
 
-	// the byte budget is a safety limit, and a safety limit
+	// The byte budget is a safety limit, and a safety limit
 	// with exceptions is not one. Everything printed ahead of ## results
 	// counts against it — b.Len() at this point is exactly that: the
 	// "## index" header, the index line, and (when present) the
@@ -952,13 +944,13 @@ func entryKey(e entry.Entry) string {
 }
 
 // resultLine renders one result. line prints whenever the entry has one
-// (a generic file entry addresses no specific line,  — absence is
+// (a generic file entry addresses no specific line — absence is
 // the correct encoding, not a placeholder), as the declaration's whole
-// range — line:19-62, or line:19 for a one-liner (
-// entry.Entry.LineRange is the one definition of that form, shared
+// range — line:19-62, or line:19 for a one-liner
+// (entry.Entry.LineRange is the one definition of that form, shared
 // with --query's matching). project, ext and lang each
 // print only when they discriminate: project only across more
-// than one project (unchanged from ); ext only when it is not
+// than one project; ext only when it is not
 // recoverable from lang — either lang is unknown, so ext is all there
 // is, or lang is known but was observed with more than one extension
 // (extVaries); lang only when more than one known language is actually
@@ -966,8 +958,8 @@ func entryKey(e entry.Entry) string {
 // treatment project already gets — printing lang unconditionally would
 // make "lang:go" redundant noise on every line of an all-Go repository,
 // exactly what this section exists to avoid. A language position prints
-// only when it does not repeat the path's own directory
-// , by the same rule.
+// only when it does not repeat the path's own directory,
+// by the same rule.
 func resultLine(e entry.Entry, words []string, showProject, showLang bool, extVaries map[string]bool) string {
 	var line strings.Builder
 	fmt.Fprintf(&line, "name:%s kind:%s path:%s", quote(e.Name), quote(e.Kind), quote(e.Path))
@@ -976,7 +968,7 @@ func resultLine(e entry.Entry, words []string, showProject, showLang bool, extVa
 	}
 	if showProject && e.Project != "" {
 		// A project is held by its path but shown by its
-		// last name only, as before : project:util
+		// last name only: project:util
 		// for services/a/util. --query project: takes either.
 		fmt.Fprintf(&line, " project:%s", quote(path.Base(e.Project)))
 	}
@@ -1049,7 +1041,7 @@ func resultLine(e entry.Entry, words []string, showProject, showLang bool, extVa
 	// as places to open,
 	// bounded, the rest a count. The label is the attribute --query
 	// takes (callers:), and each site is the value it matches.
-	// added each site's own line (Text) and, since test files are
+	// Each site carries its own line (Text) and, since test files are
 	// indexed too, the sites this now lists include the tests.
 	if m := membersLine(e.Members, e.Kind == entry.KindFile); m != "" {
 		line.WriteString(m)
@@ -1168,8 +1160,8 @@ func callsLine(e entry.Entry) string {
 // path:line: the call's own text, at most maxCallers of them, likeliest
 // first (query.orderCallers), then a count of the rest; "" when there
 // are none, so the section is omitted like any other absent attribute.
-// One site a line, not one line of path:line pairs ( original
-// shape), because  added what  did not: the call's
+// One site a line, not one line of path:line pairs (the original
+// shape), because a site carries the call's
 // own text, the same fact a grep of the name returns and a bare site
 // does not — a line long enough to hold that for five sites is not one
 // line any reader would rather have compressed.
@@ -1180,7 +1172,7 @@ func callsLine(e entry.Entry) string {
 // this declaration's own — so a name declared in many places says how
 // many sites it has without spending five lines on other declarations'.
 //
-// a site where the name is selected but
+// A site where the name is selected but
 // not called — a field read or set, its address taken, a constant or
 // variable referred to — is a use, and prints under uses: the same way,
 // after the calls; a field or constant has only uses, a function only
@@ -1205,9 +1197,7 @@ func callersLine(calls []entry.Call, elsewhere int) string {
 // one a line, at most maxCallers of them then a count of the rest; ""
 // when there are none. The code's sites come first:
 // they are where the name is used, and a test's line often repeats one
-// of them. Test sites fill the lines the code's leave:
-// a fake or a test of the name was what a later grep went to find, and
-// was only counted while the block had room to name it.
+// of them. Test sites fill the lines the code's leave.
 func sitesBlock(header string, calls []entry.Call, use bool) string {
 	var code, tests []entry.Call
 	for _, c := range calls {
@@ -1247,8 +1237,8 @@ func sitesBlock(header string, calls []entry.Call, use bool) string {
 	return b.String()
 }
 
-// docLine is the line of e's documentation a result prints
-// : the one that carries the most of words, the first line when
+// docLine is the line of e's documentation a result prints:
+// the one that carries the most of words, the first line when
 // none carries any.
 func docLine(e entry.Entry, words []string) string {
 	text := e.DocText
@@ -1295,7 +1285,7 @@ func quote(s string) string {
 // it left, within PageSize and, once at least one result is shown,
 // within byteBudget total for the answer. preambleLen is every byte the
 // caller has already printed or is about to print ahead of the first
-// result line —  ## index line, the optional languages: and by ext:
+// result line — the ## index line, the optional languages: and by ext:
 // lines, and the ## results header itself — not indexLine's length
 // alone ("everything printed counts").
 //
@@ -1306,8 +1296,8 @@ func fit(matches []entry.Entry, showProject, showLang bool, extVaries map[string
 	return fitShare(matches, nil, showProject, showLang, extVaries, preambleLen, page, 1)
 }
 
-// fitShare is fit for one of share words sharing one page
-// : each gets its share of the results and of the byte budget,
+// fitShare is fit for one of share words sharing one page:
+// each gets its share of the results and of the byte budget,
 // never fewer than minShareResults results or minShareBudget bytes, so a
 // six-word call costs about what a one-word call does.
 //
@@ -1436,7 +1426,7 @@ func ShellWord(s string) string {
 // ("a bare count does not tell the caller what to do next";
 // "page X" in the unit --page takes, and the count left,
 // exact — the pages left are not, since a page holds what its budget
-// fits (fitShare); :
+// fits (fitShare);
 // every command giraffe prints is in its grammar): the next page, and
 // the same call narrowed to each of the directories holding most of
 // the remainder — path: is what --query narrows by.

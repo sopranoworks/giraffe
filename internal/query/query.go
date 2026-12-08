@@ -170,13 +170,13 @@ type Filter map[string][]string
 // filterable the moment it is valid, via matchesAny's default case,
 // with nothing else to register (the split between
 // ValidAttributes and a hand-maintained filterable set is what left
-// this false for ).
+// this false).
 //
-// name was the one exception, from  through : this
-// invariant was restored three times ( for kind/scope,  for the
-// positions,  for size/declarations/line) and each time left one
+// name was the one exception: this
+// invariant was restored three times (for kind/scope, for the
+// positions, for size/declarations/line) and each time left one
 // name still unfilterable, most recently this one.
-// closes it rather than repeating the pattern: name is filterable too
+// Rather than repeating the pattern, name is filterable too
 // now (matchesAny, below), as an exact match — deliberately distinct
 // from find's own positional word, which still does a case-insensitive
 // substring match against name (see tier). The two coexist because they
@@ -189,9 +189,8 @@ type Filter map[string][]string
 // ValidAttributes returns the common attribute names plus every
 // language-position name actually present in entries: "the set of valid
 // attribute names is derived from index contents, not maintained
-// separately". scope joined the common set in ; lang in
-// ; ext in ; size, declarations and line in
-// ; callers in ; test in  — every
+// separately". scope, lang, ext, size, declarations, line, callers and
+// test joined the common set — every
 // one of them a common Entry field, present (if often zero) on every
 // entry, the same standing path/name/kind/project already have, not
 // something derived per repository like a language position.
@@ -272,12 +271,11 @@ func sortedKeys(m map[string]bool) []string {
 }
 
 // Match reports whether e satisfies every attribute in f. path matches by
-// substring (not a prefix
-// a value
+// substring (not a prefix; a value
 // carrying "/" still behaves like a prefix in practice, since that is
 // what a substring of a path with a directory separator in it is);
-// project matches exactly, or by its last element alone (
-// a nested project is named by its path, services/a/util, and
+// project matches exactly, or by its last element alone
+// (a nested project is named by its path, services/a/util, and
 // project:util selects it and services/b/util both).
 func (f Filter) Match(e entry.Entry) bool {
 	for name, values := range f {
@@ -361,10 +359,9 @@ func matchesAny(name string, e entry.Entry, values []string) bool {
 		case "callers":
 			// A site as the callers: line prints it (entry.Call.Place,
 			// path:line), matched by substring the way path: is: the
-			// whole site as pasted, or a file — callers:
-			// keeps every declaration that file calls, which is the
-			// call-site index's other direction
-			// asked from the query side.
+			// whole site as pasted, or a file, which
+			// keeps every declaration that file calls; that is the
+			// call-site index's other direction asked from the query side.
 			for _, c := range e.Callers {
 				if strings.Contains(c.Place(), v) {
 					return true
@@ -394,19 +391,19 @@ func matchesAny(name string, e entry.Entry, values []string) bool {
 // top-level declaration, 5 a path-only match, 6 no match at all. Lower
 // is better.
 //
-// a method or field's name match is split into its own pair
+// A method or field's name match is split into its own pair
 // of tiers, below both of a top-level declaration's — not merely
-// tie-broken within a shared tier (memberRank, , did that and
+// tie-broken within a shared tier (memberRank did that and
 // it was not enough: it orders entries within a tier but cannot decide
 // which fill the response budget once a tier holds more than
 // maxResults entries on its own). This is evidential weight, not
-// capacity: that a type is named says a great deal; that an
-// unrelated type has a field named says almost nothing, and
+// capacity: that a type is named the word says a great deal; that an
+// unrelated type has a field named it says almost nothing, and
 // the two must not compete for the same slots as equals. A member's
 // exact match still outranks any doc or path match, top-level or not —
 // it remains the strongest evidence available once no top-level name
 // match exists, which is what keeps a query
-// answered only by a method, working exactly as before.
+// answered only by a method working exactly as before.
 func tier(e entry.Entry, lowerWord string) int {
 	if t, ok := nameTier(e, lowerWord); ok {
 		return t
@@ -467,7 +464,7 @@ func DocOf(e entry.Entry) string {
 }
 
 // isMember reports whether e is a method or field rather than a
-// top-level declaration or a file ( two new Kind values).
+// top-level declaration or a file.
 func isMember(e entry.Entry) bool {
 	return e.Kind == "method" || e.Kind == "field"
 }
@@ -486,7 +483,7 @@ func declFileRank(e entry.Entry) int {
 
 // scopeRank orders exported above unexported within the same match tier
 // ("exported ranks above unexported by default"). Driven by
-// Exported, not by comparing Scope's displayed value — : the
+// Exported, not by comparing Scope's displayed value — the
 // language module's boolean judgement, not a common-code guess at which
 // of a language's own words means "exported".
 func scopeRank(e entry.Entry) int {
@@ -496,12 +493,11 @@ func scopeRank(e entry.Entry) int {
 	return 1
 }
 
-// visible reports whether e may appear in search results.  hid a
-// declaration not referenceable outside its own project, as noise the
-// response budget cannot afford;  narrows that to entries
+// visible reports whether e may appear in search results. A
+// declaration not referenceable outside its own project is hidden as
+// noise the response budget cannot afford, but only for entries
 // of another root (Foreign): a repository that holds several modules
-// is one codebase
-// to the person searching it, and an unexported function of a sibling
+// is one codebase to the person searching it, and an unexported function of a sibling
 // module is exactly what a "where is it" question is after. Exported entries are
 // always visible; a foreign root's unexported ones are not.
 func visible(e entry.Entry) bool {
@@ -512,8 +508,8 @@ func visible(e entry.Entry) bool {
 // marked Foreign, so visible hides what that root does
 // not export. Callers pass through: a call site is a fact about a name.
 //
-// label is the name that root goes by in this invocation
-// : its own project, rootProject, is shown as label, and each of its
+// label is the name that root goes by in this invocation:
+// its own project, rootProject, is shown as label, and each of its
 // nested projects as label/<path>, so a project of another root never
 // shares a name with one of the invocation's own (pkg here, other/pkg
 // there). label == rootProject with no nested projects is the name the
@@ -567,20 +563,17 @@ func (f foreignEntries) mark(seq iter.Seq[entry.Entry]) iter.Seq[entry.Entry] {
 // top-level declaration's, not merely tied and tie-broken against it,
 // since it is weaker evidence of what the caller is looking for), then
 // within a tier declaration-before-file-entry, then
-// exported-before-unexported ( added the scope tie-break,
-// the declaration-versus-file one), then shorter-name-first
-// , then name, then path.  "do not tune further" was
-// written when the index held only top-level declarations;  treats
-// it as a calibration to recheck, not a permanent rule, now that
+// exported-before-unexported, then shorter-name-first, then name, then
+// path. "Do not tune further" was
+// written when the index held only top-level declarations; it is
+// a calibration to recheck, not a permanent rule, now that
 // members have changed the population it was calibrated against.
 //
 // Shorter name first, within a tier: a substring tier holds every name
 // the word appears in, and the name the word covers more of is the
 // closer match. Before this
 // the tie-break was the name itself, alphabetically, so a page of
-// eight showed whichever substring matches happened to start with A
-// through G.
-// takes it on this ground instead.
+// eight showed whichever substring matches happened to sort first.
 //
 // package-scope entries outside it are excluded before ranking, not
 // merely ranked low.
@@ -661,7 +654,7 @@ func Search(src Entries, word string, filter Filter) []entry.Entry {
 			return ri.tier < rj.tier
 		}
 		// Within a tier, a declaration from the code before one from a
-		// test file: tests are indexed since ,
+		// test file: tests are indexed,
 		// and a fake's method named exactly the word is a lesser answer
 		// than the code's field named so.
 		if ri.e.Test != rj.e.Test {
@@ -808,14 +801,14 @@ func dedupKey(e entry.Entry) string {
 }
 
 // Browse returns every entry matching filter and visible (visible),
-// ordered by path, then line, then name (
-// browsing a place — find with no search word and a --query — lists
+// ordered by path, then line, then name
+// (browsing a place — find with no search word and a --query — lists
 // what is there; there is no search word to rank matches against, so
 // file order stands in for relevance order). Within one file the order
-// is the file's own (from  branch): a declaration's
+// is the file's own: a declaration's
 // line is the order a reader of that file meets it in, and the file
 // entry (line 0) comes first, ahead of everything declared inside it.
-// Before  it was name order, which scattered a struct's fields
+// Before this it was name order, which scattered a struct's fields
 // alphabetically away from the struct and, once every line carried a
 // range, printed line:117-134 above line:19-60 above line:32.
 // filter must be non-empty; the caller (main.runFind) rejects an empty
@@ -965,8 +958,8 @@ func WithMembers(targets []*entry.Entry, src Entries) {
 	}
 }
 
-// WithCallers returns e carrying where its name is called
-// , ordered for a reader who will see a bounded prefix of the list
+// WithCallers returns e carrying where its name is called,
+// ordered for a reader who will see a bounded prefix of the list
 // (orderCallers). One key read; the caller decides which entries are
 // worth it — a filter with a callers: constraint (Search, Browse), or
 // the page and ## source entries about to be printed (main). A file
@@ -997,13 +990,13 @@ func References(e entry.Entry, src Entries) []entry.Call {
 }
 
 // holdsValue reports whether a declaration of kind k names a value that
-// a site refers to without calling it: a constant or a variable
-// . Such a declaration's sites are its uses — where the
+// a site refers to without calling it: a constant or a variable.
+// Such a declaration's sites are its uses — where the
 // value is checked, read or set — and a function's are its calls. A
 // field's, a method's and a type's uses are not listed: a field is
 // read in every method of its type, and listing those told a reader
-// where the type lives, not what the name means ( on
-// ), while a constant's uses are the places its value decides
+// where the type lives, not what the name means,
+// while a constant's uses are the places its value decides
 // something, which is what a reader who found the constant looks for.
 func holdsValue(kind string) bool {
 	return kind == "const" || kind == "var"
@@ -1020,8 +1013,8 @@ func callsOnly(calls []entry.Call) []entry.Call {
 	return out
 }
 
-// WithCalls returns e carrying what its body calls (
-// query.calleesOf): attached to the results a page prints, not by
+// WithCalls returns e carrying what its body calls
+// (query.calleesOf): attached to the results a page prints, not by
 // WithCallers, which members and used-from call for many entries.
 func WithCalls(e entry.Entry, src Entries) entry.Entry {
 	e.Calls, e.CallsMore = calleesOf(e, src)
@@ -1081,8 +1074,7 @@ func calleesOf(e entry.Entry, src Entries) ([]entry.Callee, int) {
 		}
 		// A type, a constant, a variable or a field reached through call
 		// syntax is a conversion or a value, not the next step of the
-		// thread:  page listed  and Task
-		// before the function the body calls.
+		// thread.
 		if !callable(d) {
 			continue
 		}
@@ -1277,9 +1269,7 @@ func declarationsNamed(src Entries, name string) int {
 
 // orderCallers ranks a name's call sites for the entry they are shown
 // under: a site whose qualifier names one of the entry's own position
-// values
-// comes
-// before one whose qualifier does not, and within each group the stored path-then-line order
+// values comes before one whose qualifier does not, and within each group the stored path-then-line order
 // stands. "Names" is: the value equals the qualifier or ends with it,
 // case-insensitively (namesValue) — a field or accessor is named for
 // its type, in whole or by the type name's last word, and a one-letter
@@ -1296,8 +1286,8 @@ func orderCallers(e entry.Entry, calls []entry.Call) []entry.Call {
 	out := make([]entry.Call, len(calls))
 	copy(out, calls)
 	// Named first; within each group a call from the code before one
-	// from a test file (tests are indexed since
-	// , and their calls would otherwise fill the bounded prefix by
+	// from a test file (tests are indexed, and their
+	// calls would otherwise fill the bounded prefix by
 	// path order alone).
 	sort.SliceStable(out, func(i, j int) bool {
 		if ni, nj := named(out[i]), named(out[j]); ni != nj {
@@ -1309,9 +1299,8 @@ func orderCallers(e entry.Entry, calls []entry.Call) []entry.Call {
 }
 
 // namesValue reports whether a call's qualifier via names value: the
-// whole of it, or its last word — a tail that starts at a capital
-// — compared
-// case-insensitively. A tail that starts mid-word
+// whole of it, or its last word — a tail that starts at a capital —
+// compared case-insensitively. A tail that starts mid-word
 // is not a name for it, and an empty via (a bare call) names
 // nothing.
 func namesValue(via, value string) bool {
@@ -1327,7 +1316,7 @@ func namesValue(via, value string) bool {
 }
 
 // DiagnoseFilter explains a zero-result answer that carried a non-empty
-// filter (revised by ): an unknown attribute *name* is
+// filter: an unknown attribute *name* is
 // already a parse-time error (Parse) — an unknown *value* was not,
 // and read identically to a query whose constraints are all real but
 // whose intersection happens to be empty. The index holds every value of
@@ -1340,10 +1329,10 @@ func namesValue(via, value string) bool {
 // applies to a missed word. A constraint whose value matches nothing
 // anywhere, under any attribute, is reported as such; one whose value
 // exists under a *different* attribute names every attribute it is real
-// under, not the alphabetically-first one ( shipped a single
-// first-match report
+// under, not the alphabetically-first one (a single
+// first-match report hid an equally-true, more-useful answer.
 // Listing the attributes a value actually appears under is not a guess
-// and not a ranking —  "no fuzzy matching, no spelling
+// and not a ranking — "no fuzzy matching, no spelling
 // correction, no ranked candidates" governs invention, not enumeration
 // of facts the index already holds). If every constraint turns out to be
 // individually real, that is reported too, distinct from either — a
@@ -1401,8 +1390,8 @@ func valueExists(src Entries, attr, value string) bool {
 // attribute name before moving to the next entry. Unlike a first-match
 // search, this cannot stop once one attribute is confirmed (a value
 // can be genuinely real under more than one attribute, and reporting
-// only the alphabetically-first one hid the more useful answer
-// — see DiagnoseFilter); an already-found
+// only the alphabetically-first one hid the more useful answer — see
+// DiagnoseFilter); an already-found
 // attribute is skipped on later entries so no attribute is confirmed
 // twice, but every entry is still visited until every valid attribute
 // is accounted for or the scan ends. Returns nil when value exists under
@@ -1455,8 +1444,8 @@ func prefixLen(word string) int {
 }
 
 // identifierTokens splits an identifier into its lowercase parts on
-// camelCase, PascalCase, and snake_case/kebab-case boundaries
-// . "runShow" -> ["run", "show"]; "showCommand" -> ["show",
+// camelCase, PascalCase, and snake_case/kebab-case boundaries.
+// "runShow" -> ["run", "show"]; "showCommand" -> ["show",
 // "command"]; "HTTPServer" -> ["http", "server"] (a run of uppercase
 // letters breaks before the last one when it starts a new word, so an
 // acronym does not swallow the word that follows it).
@@ -1541,10 +1530,9 @@ func sharesToken(name string, wordTokens map[string]bool) bool {
 // Returns nil, not a fixed list of generic advice, when none holds: "do
 // not fabricate a hint that is not backed by the index".
 //
-// couldShareToken gates the token-overlap check (
-// "reduce what reaches the tokeniser with a cheap pre-filter").
-// The pre-filter
-// it is a correct, cheap, universal filter rather
+// couldShareToken gates the token-overlap check
+// ("reduce what reaches the tokeniser with a cheap pre-filter").
+// The pre-filter is a correct, cheap, universal filter rather
 // than betting on how much a particular corpus's names repeat:
 // sharesToken can only be true if some wordToken appears, verbatim, as
 // a substring of name (a token is literally carved out of name), so
@@ -1567,7 +1555,7 @@ func Suggest(src Entries, word string) []string {
 	// Suggest only runs once Search has already found nothing, so
 	// every entry is visited here regardless — there is no candidate set
 	// to narrow to when the answer is already "no name match anywhere."
-	// posting list speeds up confirming that (Search's own
+	// The posting list speeds up confirming that (Search's own
 	// Candidates lookup), not this pass, which is unaffected.
 	for e := range src.All() {
 		if tier(e, lw) != noMatch {

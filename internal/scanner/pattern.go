@@ -12,8 +12,8 @@ import (
 // Pattern in this package, wherever it came from, is built by
 // ParsePattern.
 //
-// The zero value is never used as a real pattern ( does not
-// apply here the way it does to a persisted cache: nothing constructs a
+// The zero value is never used as a real pattern (it need not
+// be usable here the way it must be for a persisted cache: nothing constructs a
 // Pattern any way but ParsePattern, and an empty line is never a valid
 // pattern — ParsePattern's own ok=false covers that case instead of a
 // usable zero value).
@@ -50,7 +50,7 @@ func (p Pattern) negation() (bool, Pattern) {
 // unless it is escaped with a backslash — gitignore's own rule
 // ("Trailing spaces are ignored unless they are quoted with backslash"),
 // applied once here rather than by every caller, so .gitignore and
-// .giraffe/exclude get it identically ( own "one parser").
+// .giraffe/exclude get it identically.
 // Leading whitespace is left alone: gitignore gives it no special
 // meaning, and a pattern with genuine leading spaces in a real file name
 // is rare enough that guessing at it would cost more than it returns.
@@ -137,7 +137,7 @@ func ParsePattern(rawLine string) (Pattern, bool) {
 
 	// Anchored is decided from the pattern as written, including a
 	// leading "/" — checked before that leading "/" is stripped below,
-	// exactly as  own Pattern.excludes already did for
+	// exactly as Pattern.excludes already did for
 	// the bespoke format this replaces: "/build" and "sub/build" are
 	// both anchored (a separator at the beginning or middle, gitignore's
 	// own words); "build" alone is not.

@@ -5,13 +5,13 @@ import (
 	"testing"
 )
 
-// benchRulesAndBoundaries builds  own worst-case
+// benchRulesAndBoundaries builds the worst-case
 // shape: outerLines fromGitignore rules at the scan root (dir ".") — a
 // large outer .gitignore — plus one fromGitignore rule per submodule
 // (dir "subN"), and submodules boundaries. Every dir "." rule is a
 // candidate for crossesBoundary on every path anywhere in the tree
-// (scopedTo never rejects it), so this is the multiplicative case
-// names: paths × (outer) gitignore rules × boundaries. Shared by
+// (scopedTo never rejects it), so this is the multiplicative case:
+// paths × (outer) gitignore rules × boundaries. Shared by
 // both benchmarks below so neither can silently drift from the other's
 // rule set.
 func benchRulesAndBoundaries(outerLines, submodules int) ([]GitignoreRule, []string) {
@@ -44,13 +44,12 @@ func mustParsePattern(raw string) Pattern {
 // own added cost. Outside every boundary, crossesBoundary must scan the
 // full boundary list and still return false for every one of the
 // outerLines dir "." rules, and pattern matching still runs after it —
-// exactly  own worst case, paths × gitignore rules ×
+// exactly the worst case, paths × gitignore rules ×
 // boundaries, with nothing skipped in either benchmark below.
 const benchPath = "toplevel/deep/file.go"
 
 // BenchmarkIncluded_SubmoduleHeavy measures included's own cost —
-// unmeasured since  introduced
-// crossesBoundary — at a scale of several tens of submodules and a
+// unmeasured since crossesBoundary was introduced — at a scale of several tens of submodules and a
 // twenty-line outer .gitignore.
 func BenchmarkIncluded_SubmoduleHeavy(b *testing.B) {
 	rules, boundaries := benchRulesAndBoundaries(20, 50)
@@ -61,7 +60,7 @@ func BenchmarkIncluded_SubmoduleHeavy(b *testing.B) {
 }
 
 // BenchmarkIncluded_NoSubmodules is the same rule count and the same
-// path, with boundaries nil —  own baseline, "against one with
+// path, with boundaries nil — the baseline, "against one with
 // none": the marginal cost crossesBoundary itself adds is the gap
 // between this and BenchmarkIncluded_SubmoduleHeavy above.
 func BenchmarkIncluded_NoSubmodules(b *testing.B) {

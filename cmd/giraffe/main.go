@@ -213,7 +213,7 @@ func fail(kind string, msg string) {
 // rootResult is one project root's contribution to a `find` call: its own
 // scan, its own local cache, its own freshness — merged with every
 // other root's only after each is independently refreshed (one
-// cache per root, not a shared one;  — that cache is never
+// cache per root, not a shared one; that cache is never
 // committed either).
 type rootResult struct {
 	root      string
@@ -226,8 +226,7 @@ type rootResult struct {
 // searchState is the outcome of resolving every root, refreshing its
 // index, and merging the results — the work every subcommand needs
 // before doing anything specific to itself. Building it once here keeps
-// that shared setup in one place rather than copies that would drift
-// .
+// that shared setup in one place rather than copies that would drift.
 type searchState struct {
 	entries        query.Entries  // every root's store, merged; nothing decoded until Search/Suggest/Browse/Summarize actually range over it
 	stores         []*index.Store // closed once this invocation is done querying — see run
@@ -315,7 +314,7 @@ func parseOptions(args []string) (options, []string, error) {
 // index. --help and no arguments print the usage, exit 0, and touch no
 // index. Anything else where the subcommand belongs gets one line
 // naming the exact command to run instead, exit 2, and nothing is
-// searched or guessed —  bare search, its silent dropping of
+// searched or guessed — the old bare search, its silent dropping of
 // -prefixed arguments and its path operands are gone with it.
 func run(ctx context.Context, args []string) int {
 	opts, rest, err := parseOptions(args)
@@ -555,11 +554,11 @@ func buildSearchState(ctx context.Context) (searchState, int) {
 		}
 		results = append(results, rootResult{root: r, store: store, stats: stats, commit: commit, exclusion: scope.Exclude})
 
-		// the cache directory must never be committed — unlike
+		// The cache directory must never be committed — unlike
 		// roots/exclude, which are hand-written and the operator's own
 		// choice whether to commit, so they are not checked here. This is
-		// not enforced by giraffe editing .gitignore ( forbids a
-		// tool silently doing that) — only reported if it is missing.
+		// not enforced by giraffe editing .gitignore (a
+		// tool silently doing that is forbidden) — only reported if it is missing.
 		cachePath := filepath.Join(index.Dir, "cache")
 		if _, statErr := os.Stat(filepath.Join(r, cachePath)); statErr == nil && notIgnored(ctx, r, cachePath) {
 			ignoreWarnings = append(ignoreWarnings,
@@ -580,7 +579,7 @@ func buildSearchState(ctx context.Context) (searchState, int) {
 	for i, r := range results {
 		// The home root is results[0] (resolveRoots puts it first) and is
 		// searched whole; every other root is presented as foreign, its
-		// unexported declarations hidden (narrowed by
+		// unexported declarations hidden (narrowed
 		// to other roots).
 		sources[i] = r.store
 		if i > 0 {
@@ -600,7 +599,7 @@ func buildSearchState(ctx context.Context) (searchState, int) {
 		exclusions = append(exclusions, p)
 	}
 
-	// A single root keeps  original "commit <hash>" form exactly;
+	// A single root keeps the original "commit <hash>" form exactly;
 	// the "name@hash + name@hash" form only appears once there is
 	// something to distinguish.
 	commitLine := results[0].commit
@@ -622,11 +621,11 @@ func buildSearchState(ctx context.Context) (searchState, int) {
 }
 
 // runFind implements `giraffe [--query ...] [--page N] find [<word>...]`.
-// Two modes, both in the specification: a word searches and ranks
+// Two modes: a word searches and ranks
 // by relevance (query.Search); no word — only --query — browses a place,
 // everything at it in path/name order (query.Browse). At least one of
 // the two must be given, or there is nothing to search or browse.
-// --page (replacing  --offset) pages further into
+// --page (replacing --offset) pages further into
 // either mode's own ranking; it does not change what ranks where, only
 // where the response budget starts reading from, and it is the same unit
 // ## truncated now displays a position in.
@@ -639,7 +638,7 @@ func buildSearchState(ctx context.Context) (searchState, int) {
 // suggestions (query.Suggest, unchanged, word-only). Browsing a place
 // always carries a filter (the caller below rejects word=="" with an
 // empty filter too), so it now gets direction on a miss the same as a
-// search does — before  it got none at all.
+// search does — before, it got none at all.
 func runFind(words []string, opts options, st searchState) int {
 	queryRaw, page := opts.query, opts.page
 	var err error
@@ -667,8 +666,8 @@ func runFind(words []string, opts options, st searchState) int {
 		return 0
 	}
 
-	// Every word is its own search, answered in the one reply
-	//: a caller who already knows the three words it
+	// Every word is its own search, answered in the one reply:
+	// a caller who already knows the three words it
 	// will try pays for one index block, not three. Several words are
 	// first ranked together: the entries that carry two
 	// or more of them, more and rarer ones first, with how many entries
@@ -677,7 +676,7 @@ func runFind(words []string, opts options, st searchState) int {
 	if len(words) > 1 {
 		matches, counts := query.Ranked(st.entries, words, filter)
 		answers = append(answers, output.WordAnswer{Word: strings.Join(words, " "), Words: words, Counts: counts, Matches: matches})
-		// a word of the call that names a directory —
+		// A word of the call that names a directory —
 		// a package named for its subject — is where a reader narrows
 		// to next. That
 		// directory's block follows the several-words block, as
@@ -815,9 +814,8 @@ func (st searchState) interfaceMethods(e entry.Entry) []string {
 }
 
 // topOutline is the declarations of the file the several-word block's
-// top result lies in:
-// the outline names each with its range. nil when the block has
-// no declaration on top.
+// top result lies in: the outline names each of them with its range.
+// nil when the block has no declaration on top.
 func (st searchState) topOutline(answers []output.WordAnswer) *output.Outline {
 	if len(answers) == 0 || len(answers[0].Counts) == 0 || len(answers[0].Matches) == 0 {
 		return nil
@@ -843,16 +841,16 @@ func (st searchState) topOutline(answers []output.WordAnswer) *output.Outline {
 const topFileBudget = 4096
 
 // topFile is the first file among the first answer's first page of
-// results, read whole, when it is no larger than topFileBudget
-// : the words matched that file, and a small file is
+// results, read whole, when it is no larger than topFileBudget:
+// the words matched that file, and a small file is
 // shown rather than named.
 func (st searchState) topFile(answers []output.WordAnswer) *output.FileText {
 	if len(answers) == 0 {
 		return nil
 	}
 	// The several-word block's first page, then the block of the
-	// directory a word names, which the page prints next
-	//: a file that holds the words may rank there when a word of
+	// directory a word names, which the page prints next:
+	// a file that holds the words may rank there when a word of
 	// the call names its directory.
 	blocks := []output.WordAnswer{answers[0]}
 	if len(answers) > 1 && strings.HasPrefix(answers[1].Word, "in ") {
@@ -894,8 +892,8 @@ const (
 	usedFromScan = 400
 )
 
-// usedFrom is where the code outside dir calls its declarations
-// : each calling directory and its number of call
+// usedFrom is where the code outside dir calls its declarations:
+// each calling directory and its number of call
 // sites, most first, from the callers the index already holds —
 // what a reader who found a package greps for next (who uses it?).
 // Test files are not counted.
@@ -960,9 +958,8 @@ func speaksTo(e entry.Entry, word string, words []string) bool {
 	return false
 }
 
-// textSpeaksTo is speaksTo over the declaration's own text
-// : a struct whose fields carry the other words
-// speaks to them though its
+// textSpeaksTo is speaksTo over the declaration's own text:
+// a struct whose fields carry the other words speaks to them though its
 // name and doc do not.
 func (st searchState) textSpeaksTo(e entry.Entry, word string, words []string) bool {
 	lines, ok := st.declarationLines(e)
@@ -989,7 +986,7 @@ const topSources = 2
 const maxSources = 3
 
 // exactSources reads the text of the declarations whose name is exactly
-// one of words ( ## source), rarer words'
+// one of words (## source), rarer words'
 // first and each word's in its own answer's rank order, up to
 // maxSources: a caller handed a
 // result's range reads the file anyway, and a name typed exactly is
@@ -998,10 +995,10 @@ const maxSources = 3
 func (st searchState) exactSources(words []string, answers []output.WordAnswer) []output.Source {
 	var out []output.Source
 	seen := make(map[string]bool)
-	// The several-word block's top result, when it is a declaration
-	//: the best match for all the words is the one a
-	// reader opens first.
-	// Its first two.
+	// The several-word block's top result, when it is a declaration:
+	// the best match for all the words is the one a
+	// reader opens first. The block's first two results are read, not
+	// the top one alone (topSources).
 	if len(answers) > 0 && len(answers[0].Counts) > 0 {
 		for i, e := range answers[0].Matches {
 			if i == topSources {
@@ -1010,8 +1007,8 @@ func (st searchState) exactSources(words []string, answers []output.WordAnswer) 
 			if e.Kind == entry.KindFile || e.EndLine <= e.Line {
 				continue
 			}
-			// The second only beside the first, in its file
-			//: the reader is in that file's region already.
+			// The second only beside the first, in its file:
+			// the reader is in that file's region already.
 			if i > 0 && e.Path != answers[0].Matches[0].Path {
 				continue
 			}
@@ -1090,8 +1087,8 @@ func pathLike(word string) bool {
 }
 
 // namesItself reports whether word, as typed, is the whole name of one
-// of matches — which names hold only as a part
-// or in another case. A word that is a
+// of matches — the whole name, not a word that names hold only as a
+// part or in another case. A word that is a
 // name is answered by its declarations; one that names only hold may
 // be what a document says.
 func namesItself(matches []entry.Entry, word string) bool {
@@ -1292,20 +1289,18 @@ func (st searchState) declarationLines(e entry.Entry) ([]string, bool) {
 	return nil, false
 }
 
-// helpText is what --help and a bare giraffe print (
-// taking  text and adding the range;  grammar). It is
-// the tool's whole self-description to a caller that has never seen it
+// helpText is what --help and a bare giraffe print. It is
+// the tool's whole self-description to a caller that has never seen it,
 // so it says what is indexed, what a result line carries and what to
 // do with the range, how a browse lists a place, how --query matches,
 // and, as plainly, what is not indexed. It is also read once and then
 // re-read on every later turn of that caller's, so it is bounded like a
-// result page:  first version was 1,975 bytes; this one says the same in under
-// 1,000 (TestHelpText_StaysSmall). It is static and does no index work
-// : what --query accepts here is what result lines
-// print.  withdrew its last line, "Not
-// indexed: call sites - grep for those": they are, and callers: says
-// where. : test files are indexed too, and a callers:
-// site now carries its own line, not just its place —
+// result page: it says it in under 1,000 bytes (TestHelpText_StaysSmall).
+// It is static and does no index work: what --query accepts here is
+// what result lines print. Its last line, "Not
+// indexed: call sites - grep for those", was withdrawn: they are, and
+// callers: says where. Test files are indexed too, and a callers:
+// site now carries its own line, not just its place,
 // so this says it is already there.
 const helpText = `giraffe: an index of this repo's declarations and files (Go,
 TypeScript, Scala).
@@ -1332,14 +1327,12 @@ path:, callers:, calls: match a substring, the rest exactly. Bodies are
 not indexed.
 `
 
-// runPrepare implements `giraffe prepare`
-// . find already checks freshness and rebuilds
+// runPrepare implements `giraffe prepare`. find already checks
+// freshness and rebuilds
 // what is stale before answering, so this has no bearing on
 // correctness — buildSearchState does the whole job. It exists to move
-// that cost out of the first search: on  a build is a fraction of
-// a second inside a search's own timeout; on  it is seconds,
-// and a person building it once, before an agent's first question,
-// is what  always meant. Reuses output.Format with no matches
+// that cost out of the first search: a person builds the index once,
+// before an agent's first question. Reuses output.Format with no matches
 // rather than a second rendering path: the evidence
 // that the refresh happened is the same ## index line find prints.
 func runPrepare(ctx context.Context) int {
@@ -1400,9 +1393,9 @@ func resolveRootPath(homeRoot, p string) (string, error) {
 	return p, nil
 }
 
-// rootLabels names each configured root for this invocation
-// .  made two roots with the same project name an error
-// , and no search ran at all: their projects would have merged under
+// rootLabels names each configured root for this invocation.
+// Two roots with the same project name used to be an error,
+// and no search ran at all: their projects would have merged under
 // one project: value, so a filter on it would have spanned both without
 // saying so. That still needs guarding, and is guarded without stopping:
 // the home root (results[0]) keeps its own name; another root keeps its

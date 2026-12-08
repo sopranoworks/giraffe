@@ -24,7 +24,7 @@ import (
 //     carry no part boundary a text could show.
 //
 // So Store matches StoreClient and DiskStore, Files matches ListFiles,
-// a
+// email does not match LoadAwareMailbag, and mail matches Mailbag: a
 // word may be the start of a longer part, never its middle or its end.
 //
 // A number is a whole number: a word that begins with a digit only begins

@@ -67,8 +67,8 @@ func gitCommit(t *testing.T, root string, paths ...string) {
 	}
 }
 
-// mustPattern parses raw as a gitignore-syntax scanner.Pattern
-// , failing the test if it does not parse — every literal
+// mustPattern parses raw as a gitignore-syntax scanner.Pattern,
+// failing the test if it does not parse — every literal
 // this test suite passes is meant to be valid.
 func mustPattern(t *testing.T, raw string) scanner.Pattern {
 	t.Helper()
@@ -79,8 +79,8 @@ func mustPattern(t *testing.T, raw string) scanner.Pattern {
 	return p
 }
 
-// scope mirrors main.go's own scope construction (
-// scanner does not know go.mod on its own any more — a test calling
+// scope mirrors main.go's own scope construction
+// (scanner does not know go.mod on its own any more — a test calling
 // Refresh directly needs the same lang.RegisteredMarkers() wiring main
 // gives it, or a nested go.mod stops being recognised as a root
 // marker at all).
@@ -112,7 +112,7 @@ func closeStore(t *testing.T, s *Store) {
 
 // allEntries materializes every entry in s — acceptable in tests, which
 // care about correctness, not about avoiding exactly the materialization
-// exists to avoid in the real command.
+// the store exists to avoid in the real command.
 func allEntries(s *Store) []entry.Entry {
 	var out []entry.Entry
 	for e := range s.All() {
@@ -121,9 +121,9 @@ func allEntries(s *Store) []entry.Entry {
 	return out
 }
 
-// declarations filters out the file entries  adds — one per
+// declarations filters out the file entries — one per
 // scanned file, Kind "file" — so tests written against declaration
-// counts before that item landed keep checking what they always checked.
+// counts before file entries existed keep checking what they always checked.
 func declarations(entries []entry.Entry) []entry.Entry {
 	var out []entry.Entry
 	for _, e := range entries {
@@ -201,7 +201,7 @@ func TestRefresh_StagedEditIsDispatched(t *testing.T) {
 // own entry — Kind "file", Name without the extension — regardless of
 // what declarations it has, so it can be found by name even when every
 // declaration inside it is unexported and hidden outside its own
-// project ( readLines/checkNameCollisions case).
+// project (the readLines/checkNameCollisions case).
 func TestRefresh_FileItselfIsASearchTarget(t *testing.T) {
 	root := gitRepo(t)
 	writeFile(t, root, "internal/retry/retry.go", "package retry\n\nfunc unexported() {}\n")
@@ -230,7 +230,7 @@ func TestRefresh_FileItselfIsASearchTarget(t *testing.T) {
 		t.Error("expected a file entry to always be Exported (not a language-visibility concept)")
 	}
 
-	// the files bucket now names every entry a path
+	// The files bucket now names every entry a path
 	// owns, its own file entry included — that is what lets a
 	// differential update remove or replace exactly what one file owns
 	// without touching any other (see store.go's commit). A file whose
@@ -253,8 +253,8 @@ func TestRefresh_FileItselfIsASearchTarget(t *testing.T) {
 	}
 }
 
-// TestRefresh_NoExtractorFileGetsANameOnlyEntry
-// : a file no registered module claims still gets a file entry —
+// TestRefresh_NoExtractorFileGetsANameOnlyEntry:
+// a file no registered module claims still gets a file entry —
 // that is the property that justifies file-name indexing needing no
 // parser — but no declarations, no doc, no scope, no lang (absent, not
 // a placeholder). It still carries Ext: a fact about the file itself,
@@ -265,8 +265,8 @@ func TestRefresh_FileItselfIsASearchTarget(t *testing.T) {
 // to learn that no module wants README.md is to hand it over and let
 // the generic module answer — so Dispatched (files run through
 // lang.Extract this call) counts it too, alongside
-// retry.go. Its content is not actually read, though
-// : the generic module never calls File.Content, so the read
+// retry.go. Its content is not actually read, though:
+// the generic module never calls File.Content, so the read
 // scanner.Open defers never happens for this file.
 //
 // It gets a files-bucket record: not because anything
@@ -274,8 +274,7 @@ func TestRefresh_FileItselfIsASearchTarget(t *testing.T) {
 // needs to know, on a later call, whether this path is still there at
 // all — the record's freshness fields are still stat-compared like any
 // other file's, only its declarations are always empty.
-// TestRefresh_LineAndLineTextSurviveAStoreRoundTrip (
-// for EndLine,  for the doc inside the range): a declaration's
+// TestRefresh_LineAndLineTextSurviveAStoreRoundTrip: a declaration's
 // Line, LineText and EndLine are store.go fields
 // (encodeEntry/decodeEntry) — this exercises the real write-then-read
 // path Refresh uses, not just the in-package extractor test, so a
@@ -356,13 +355,13 @@ func TestRefresh_NoExtractorFileGetsANameOnlyEntry(t *testing.T) {
 	}
 }
 
-// TestRefresh_OperatorAssignmentFillsLangWithoutAddingAnExtractor
-// : an extension-to-language assignment gives a file no
+// TestRefresh_OperatorAssignmentFillsLangWithoutAddingAnExtractor:
+// an extension-to-language assignment gives a file no
 // module claims a lang value, but does not make its content mean
 // anything — no module reads .inc's syntax, assigned or not. It still
 // gets a files-bucket presence record (same as any
 // other no-module file — see TestRefresh_NoExtractorFileGetsANameOnlyEntry)
-// and, since , its content is still read once (there is
+// and its content is still read once (there is
 // no extension table left to skip that with — see the same test) even
 // though the assignment changes nothing about who reads it.
 func TestRefresh_OperatorAssignmentFillsLangWithoutAddingAnExtractor(t *testing.T) {
@@ -405,7 +404,7 @@ func TestRefresh_OperatorAssignmentFillsLangWithoutAddingAnExtractor(t *testing.
 // TestRefresh_ExtractedEntriesCarryTheirLanguage:
 // both the file entry and its declarations carry the same lang and ext
 // values, whether synthesised fresh or served from the cache — the
-// cache-persistence bug  found and fixed for Lang applies
+// cache-persistence bug found and fixed for Lang applies
 // equally to Ext, added in the same 12-field cache line.
 func TestRefresh_ExtractedEntriesCarryTheirLanguage(t *testing.T) {
 	root := gitRepo(t)
@@ -439,7 +438,7 @@ func TestRefresh_ExtractedEntriesCarryTheirLanguage(t *testing.T) {
 }
 
 func TestRefresh_ZeroEntryFileIsReusedNotDispatched(t *testing.T) {
-	// indexes unexported declarations too, so a file needs zero
+	// giraffe indexes unexported declarations too, so a file needs zero
 	// top-level declarations at all (not merely zero exported ones) to
 	// exercise the presence-line case.
 	root := gitRepo(t)
@@ -466,8 +465,8 @@ func TestRefresh_ZeroEntryFileIsReusedNotDispatched(t *testing.T) {
 	}
 }
 
-// TestRefresh_UntrackedFileIsCachedLikeAnyOther: before
-// , an untracked file was always re-extracted and never
+// TestRefresh_UntrackedFileIsCachedLikeAnyOther: previously,
+// an untracked file was always re-extracted and never
 // written to the index, because the index was committed and "not yet
 // shared with anyone" was a real distinction for something about to be
 // shared. The cache is local now — nothing in it is shared with anyone,
@@ -558,8 +557,8 @@ func TestRefresh_NestedMarkerAssignsDistinctProjects(t *testing.T) {
 	}
 }
 
-// TestRefresh_ProjectCorrectEvenWhenMarkerSortsAfterItsOwnFile
-// : "proj/a.go" sorts before "proj/go.mod" in git's
+// TestRefresh_ProjectCorrectEvenWhenMarkerSortsAfterItsOwnFile:
+// "proj/a.go" sorts before "proj/go.mod" in git's
 // own path-lexicographic output ('a' < 'g'), so classify's stat
 // comparison for proj/a.go runs, and could in principle be dispatched,
 // before the marker that owns its directory is even seen. This is
@@ -592,8 +591,8 @@ func TestRefresh_ProjectCorrectEvenWhenMarkerSortsAfterItsOwnFile(t *testing.T) 
 }
 
 func TestRefresh_NestedMarkersSharingABasenameAreTwoProjects(t *testing.T) {
-	// two services/*/util trees are an ordinary
-	// multi-module repository.  made them a hard error and
+	// Two services/*/util trees are an ordinary
+	// multi-module repository. They used to be a hard error and
 	// no index was built; each is now a project named by its path.
 	root := gitRepo(t)
 	writeFile(t, root, "go.mod", "module outer\n")
@@ -657,7 +656,8 @@ func TestRefresh_KeysWritten_NothingChangedIsZero(t *testing.T) {
 	}
 }
 
-// TestRefresh_KeysWritten_OneChangedFileIsNotTheWholeCorpus: editing one file among several must write on the
+// TestRefresh_KeysWritten_OneChangedFileIsNotTheWholeCorpus: editing one
+// file among several must write on the
 // order of that one file's own entries and postings, never every key in
 // the store.
 func TestRefresh_KeysWritten_OneChangedFileIsNotTheWholeCorpus(t *testing.T) {
@@ -690,12 +690,12 @@ func TestRefresh_KeysWritten_OneChangedFileIsNotTheWholeCorpus(t *testing.T) {
 	}
 }
 
-// TestRefresh_DeletedUntrackedNonExtractorFileDropsItsEntry (
-// "before that": the files bucket must map every scanned file to
+// TestRefresh_DeletedUntrackedNonExtractorFileDropsItsEntry:
+// the files bucket must map every scanned file to
 // its own entries well enough to remove one without touching others —
 // including a file with no extractor, which previously had no files-
 // bucket record at all and so could never be told apart from "still
-// there").
+// there".
 func TestRefresh_DeletedUntrackedNonExtractorFileDropsItsEntry(t *testing.T) {
 	root := gitRepo(t)
 	writeFile(t, root, "tracked.go", "package p\n\nfunc Tracked() {}\n")
@@ -731,11 +731,11 @@ func TestRefresh_DeletedUntrackedNonExtractorFileDropsItsEntry(t *testing.T) {
 	}
 }
 
-// TestRefresh_MarkerChangeUpdatesProjectWithoutReparsing (
+// TestRefresh_MarkerChangeUpdatesProjectWithoutReparsing:
 // the enumeration cache moving forces a file's own entry to be
 // refreshed, since its Project may have changed, but must not force its
 // unrelated declarations to be re-extracted — they are carried forward
-// under fresh ids, not re-read).
+// under fresh ids, not re-read.
 func TestRefresh_MarkerChangeUpdatesProjectWithoutReparsing(t *testing.T) {
 	root := gitRepo(t)
 	writeFile(t, root, "go.mod", "module outer\n")
@@ -758,7 +758,7 @@ func TestRefresh_MarkerChangeUpdatesProjectWithoutReparsing(t *testing.T) {
 	// the extract stage and counted: Dispatched is "files run through
 	// lang.Extract this call" (go.mod is itself a
 	// candidate file, handed over and handled by the generic module,
-	// same as README.md would be;  named the field for
+	// same as README.md would be; the field is named for
 	// this), not "files a language module found declarations in."
 	if stats.Dispatched != 1 {
 		t.Fatalf("Dispatched = %d, want 1 (go.mod's own content changed) — main.go's did not, so it must not be counted", stats.Dispatched)
@@ -774,14 +774,14 @@ func TestRefresh_MarkerChangeUpdatesProjectWithoutReparsing(t *testing.T) {
 	}
 }
 
-// TestRefresh_UnstagedMarkerDeletionUpdatesProject
-// : `git ls-files -s` reports the index, not the working tree, so a
+// TestRefresh_UnstagedMarkerDeletionUpdatesProject:
+// `git ls-files -s` reports the index, not the working tree, so a
 // tracked marker removed from disk without `git rm` changes neither
 // GitIndexFingerprint nor a fresh enumeration's own output — the same
-// blind spot  fixed for declarations, left open for markers until
-// now ( own diagnosis, quoted by ). Markers are a
+// blind spot stat freshness fixed for declarations, left open for markers until
+// now. Markers are a
 // handful of files, so freshness is decided by stat instead, the same
-// way  already decided it for everything else — no git mechanism to
+// way it already was for everything else — no git mechanism to
 // tell staged from unstaged.
 func TestRefresh_UnstagedMarkerDeletionUpdatesProject(t *testing.T) {
 	root := gitRepo(t)
@@ -820,9 +820,9 @@ func TestRefresh_UnstagedMarkerDeletionUpdatesProject(t *testing.T) {
 	}
 }
 
-// TestRefresh_NonExtractableFileContentChangeUpdatesSize
-// :  puts stat freshness over the whole candidate set,
-// with no exception for a file no language module claims —  wrote
+// TestRefresh_NonExtractableFileContentChangeUpdatesSize: stat
+// freshness covers the whole candidate set,
+// with no exception for a file no language module claims — an earlier version wrote
 // one anyway ("never re-verified" for these files' own Record), so a
 // content edit to a file like README.md silently left its Size
 // attribute stale forever.
@@ -841,7 +841,7 @@ func TestRefresh_NonExtractableFileContentChangeUpdatesSize(t *testing.T) {
 	}
 	defer closeStore(t, s)
 	// README.md's content changed, so — like any changed file since
-	// removed the extension pre-filter — it is handed
+	// the extension pre-filter was removed — it is handed
 	// to lang.Extract and counted, even though only the generic module
 	// answers for it.
 	if stats.Dispatched != 1 {
@@ -862,8 +862,8 @@ func TestRefresh_NonExtractableFileContentChangeUpdatesSize(t *testing.T) {
 	}
 }
 
-// TestRefresh_ExcludedExtensionProducesNoEntryAndIsNeverOpened
-// : a denied extension gets no entry at all —
+// TestRefresh_ExcludedExtensionProducesNoEntryAndIsNeverOpened:
+// a denied extension gets no entry at all —
 // not even the generic module's file entry — and, since the exclusion
 // module never calls File.Content, it is never actually opened: made
 // unreadable by permission here, so Refresh would fail if anything
@@ -890,11 +890,11 @@ func TestRefresh_ExcludedExtensionProducesNoEntryAndIsNeverOpened(t *testing.T) 
 	}
 }
 
-// TestRefresh_IndexOnlyAssignmentIndexesWithoutClaimingLang
-// : an "ext:<x>" assignment with no "lang:" token overrides the
-// exclusion module's deny list, the same as the two-token form
-// , but the resulting entry's Lang stays "" — the operator said
-// "index this", not "call it this" — distinct from  ordinary
+// TestRefresh_IndexOnlyAssignmentIndexesWithoutClaimingLang:
+// an "ext:<x>" assignment with no "lang:" token overrides the
+// exclusion module's deny list, the same as the two-token form,
+// but the resulting entry's Lang stays "" — the operator said
+// "index this", not "call it this" — distinct from the ordinary
 // "unknown" case only in that it is deliberate, not absent information.
 func TestRefresh_IndexOnlyAssignmentIndexesWithoutClaimingLang(t *testing.T) {
 	root := gitRepo(t)
@@ -938,7 +938,7 @@ func writeExclude(t *testing.T, root, content string) {
 }
 
 // writeExtensions writes root's own per-project extensions file
-// ( second layer — LoadExtensions' own doc
+// (the second layer — LoadExtensions' own doc
 // comment).
 func writeExtensions(t *testing.T, root, content string) {
 	t.Helper()
@@ -1040,8 +1040,8 @@ func TestParseAssignment_RequiresWellFormedTokens(t *testing.T) {
 	}
 }
 
-// TestLoadExtensions_GlobalAndPerProject_ProjectOverrides
-// : the global layer supplies every extension not named at the
+// TestLoadExtensions_GlobalAndPerProject_ProjectOverrides:
+// the global layer supplies every extension not named at the
 // project level; the project's own file overrides the global for one it
 // does name — a person's ".inc is C" default, overridden by a specific
 // project where it means something else.
@@ -1078,7 +1078,7 @@ func TestLoadExtensions_MissingFilesYieldEmpty(t *testing.T) {
 }
 
 // TestLoadExtensions_MalformedAssignmentIsAnError (relocated from
-// , which named exclude specifically — the hard error now belongs
+// exclude — the hard error now belongs
 // to extensions, the file whose entire grammar is this fixed shape, not
 // to exclude, which is gitignore syntax and now silently skips anything
 // it cannot parse instead).
@@ -1193,11 +1193,11 @@ func TestRefresh_ManyChangedFilesAllExtracted(t *testing.T) {
 	}
 }
 
-// TestRefresh_WarningsAreSortedByPathRegardlessOfConcurrency
-// : extract workers finish in whatever order the
+// TestRefresh_WarningsAreSortedByPathRegardlessOfConcurrency:
+// extract workers finish in whatever order the
 // scheduler picks, so runPipeline sorts warnings by path before
 // returning them — otherwise the same tree could print ## warnings in a
-// different order from one run to the next, breaking  "byte-
+// different order from one run to the next, breaking "byte-
 // identical index output." Deliberately writes the warning-producing
 // files in reverse path order, so a pass-through-unsorted regression
 // would show up as out-of-order output here rather than accidentally

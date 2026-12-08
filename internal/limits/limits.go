@@ -25,42 +25,45 @@ type Config struct {
 
 // Default returns the ceilings used when no override is set.
 //
-// The specification fixes the mechanism (ulimit -v, ulimit -n, a timeout)
-// and says open files should be "tens, not thousands", but gives no number
-// for memory or the timeout.
+// The mechanism is fixed (ulimit -v, ulimit -n, a timeout) and open
+// files should be "tens, not thousands", but no number is given for
+// memory or the timeout.
 //
 // RLIMIT_AS turns out to
 // track the Go runtime's own virtual-address-space bookkeeping, not actual
-// memory use. The gap
+// memory use. The gap between the two
 // is Go's runtime reserving virtual address space for goroutine
 // stacks and heap arenas (scaling with concurrency, not with real heap
 // usage), not evidence of real memory pressure.
 //
-// 4 GiB leaves headroom. This is still a
+// 4 GiB leaves headroom for a larger repository. This is still a
 // starting value.
 // defaultHeapLimit (GOMEMLIMIT) is a soft ceiling, unlike
 // RLIMIT_AS: the runtime GCs harder to try to stay under it, but does not
-// kill the process for exceeding it.
+// kill the process for exceeding it. This matters for what exceeding it
+// deliberately can actually show — see Enforce's comment.
 //
-// it is a scheduling pressure, not a hard cap: RLIMIT_AS above is what
+// GOMEMLIMIT alone never fails the command: it is a scheduling pressure,
+// not a hard cap. RLIMIT_AS above is what
 // actually protects the host if a heap runs away.
 //
-// GOMEMLIMIT does not fail in that
-// state; it GCs continuously trying to reach a goal already below the
-// heap's own live floor.
+// GOMEMLIMIT does not fail when the live heap is past it either: it GCs
+// continuously trying to reach a goal already below the
+// heap's own live floor, each collection spinning up GOMAXPROCS worker
+// goroutines — expensive in its own right.
 //
-// replaced the decoded-into-a-slice cache
+// The decoded-into-a-slice cache was replaced
 // with a store read through mmap, specifically so entries stop being
 // GC-owned.
 //
-//   - because it is
-//     not just decode any more: go/parser still builds and discards a
-//     full AST per file (unchanged from before), and the store's own
-//     build now writes (every entry, every file
-//     record, every trigram posting) in one bbolt write transaction,
-//     which is its own real, GC-owned, transient allocation.
+// The one-time cold build is the heavier path, because it is
+// not just decode any more: go/parser still builds and discards a
+// full AST per file (unchanged from before), and the store's own
+// build now writes every entry, every file
+// record and every trigram posting in one bbolt write transaction,
+// which is its own real, GC-owned, transient allocation.
 //
-// 384 MiB a real but modest
+// 384 MiB is a real but modest
 // reduction from 512 MiB, bound by the rarer, heavier cold-build path
 // rather than the common warm-query one. Lowering further would help
 // nothing warm and cost the first run (or the run after a large pull,
@@ -72,8 +75,8 @@ type Config struct {
 // covers the build the same as a search.
 const defaultHeapLimit = 384 << 20 // 384 MiB
 
-// HeapLimit (GOMEMLIMIT) is chosen separately — see its own doc comment
-// below.
+// HeapLimit (GOMEMLIMIT) is chosen separately — see defaultHeapLimit's
+// own doc comment.
 func Default() Config {
 	return Config{
 		VirtualMemory: 4 << 30, // 4 GiB
@@ -85,8 +88,7 @@ func Default() Config {
 
 // FromEnv applies Default, then overrides any field with a matching
 // GIRAFFE_LIMIT_* environment variable. It exists so the ceilings can be
-// exercised deliberately and
-// tuned, without a rebuild.
+// exercised deliberately and tuned, without a rebuild.
 func FromEnv() (Config, error) {
 	cfg := Default()
 	if v := os.Getenv("GIRAFFE_LIMIT_MEM_BYTES"); v != "" {
