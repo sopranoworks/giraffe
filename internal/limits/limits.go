@@ -2,6 +2,12 @@
 // runs under: virtual memory, open file descriptors, and wall-clock time.
 // This is what makes the failure
 // mode "the command dies", never "the host dies".
+//
+// On darwin the virtual-memory ceiling is not set: the kernel counts the
+// system's shared library cache, several GiB, in every process's address
+// space and refuses any RLIMIT_AS below what is already mapped, so no cap
+// of a useful size could be accepted or hold there; darwin keeps the heap
+// ceiling, the open-file ceiling and the timeout.
 package limits
 
 import (
@@ -17,7 +23,7 @@ import (
 
 // Config is the set of ceilings applied to the process.
 type Config struct {
-	VirtualMemory uint64        // bytes, RLIMIT_AS — outer backstop
+	VirtualMemory uint64        // bytes, RLIMIT_AS — outer backstop; not set on darwin
 	HeapLimit     uint64        // bytes, GOMEMLIMIT — the meaningful heap ceiling
 	OpenFiles     uint64        // count, RLIMIT_NOFILE
 	Timeout       time.Duration // wall-clock budget for the invocation
@@ -127,13 +133,15 @@ func FromEnv() (Config, error) {
 // here directly since this process never re-execs itself — and returns a
 // context that expires after cfg.Timeout.
 //
+// The virtual memory ceiling is set by setVirtualMemory, per platform:
+// on darwin it is not set (see the package comment).
+//
 // It must be called before any real work starts. A zero Config sets zero
 // ceilings and fails immediately on first use: the intended fallback for a
 // misconfigured wrapper is failing loudly, not running unbounded.
 func Enforce(ctx context.Context, cfg Config) (context.Context, context.CancelFunc, error) {
-	mem := syscall.Rlimit{Cur: cfg.VirtualMemory, Max: cfg.VirtualMemory}
-	if err := syscall.Setrlimit(syscall.RLIMIT_AS, &mem); err != nil {
-		return nil, nil, fmt.Errorf("set memory limit to %d bytes: %w", cfg.VirtualMemory, err)
+	if err := setVirtualMemory(cfg.VirtualMemory); err != nil {
+		return nil, nil, err
 	}
 	// GOMEMLIMIT: a soft heap ceiling, unlike RLIMIT_AS. The
 	// runtime GCs more aggressively to try to stay under it, but does not

@@ -104,6 +104,9 @@ func runHelper(t *testing.T, mode string) (exitErr error, output string) {
 }
 
 func TestEnforce_MemoryLimitFailsTheCommand(t *testing.T) {
+	if !virtualMemoryEnforced {
+		t.Skip("no virtual memory ceiling on this platform")
+	}
 	err, out := runHelper(t, "memory")
 	if err == nil {
 		t.Fatalf("expected the command to fail once it exceeded the memory ceiling; it exited 0, output: %s", out)
