@@ -47,7 +47,13 @@ type GitignoreRule struct {
 	dir     string
 	pattern Pattern
 
-	// fromGitignore is true only for a rule loadGitignore produced —
+	// ignored, when not nil, stands in for pattern: the paths git
+	// ignores in the repository at dir (gitIgnored), directories with a
+	// trailing "/".
+	ignored map[string]bool
+
+	// fromGitignore is true only for a rule that is git's, one
+	// loadGitignore produced or what gitIgnored listed —
 	// this is what makes it a rule that must respect a submodule
 	// boundary ("a submodule is a separate repository...
 	// the outer repository's .gitignore does not apply inside it").
@@ -165,6 +171,16 @@ func included(relPath string, rules []GitignoreRule, isDir bool, boundaries []st
 			continue
 		}
 		if r.fromGitignore && crossesBoundary(r.dir, relPath, boundaries) {
+			continue
+		}
+		if r.ignored != nil {
+			key := suffix
+			if isDir {
+				key += "/"
+			}
+			if r.ignored[key] {
+				keep = false
+			}
 			continue
 		}
 		if neg, plain := r.pattern.negation(); neg {

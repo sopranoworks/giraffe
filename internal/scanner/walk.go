@@ -59,11 +59,14 @@ type WalkDirEntry struct {
 // prev is the previous call's own returned WalkCache — the zero value
 // on a first call, or whenever no prior cache is available. next is
 // what the caller should persist for the call after this one.
-// gitignore is every .gitignore-sourced GitignoreRule discovered along
-// the way, each scoped to the directory that declared it
-// — a caller's own post-hoc filtering pass (FilterWalked)
-// needs it to reproduce the same exclusion decisions Walk itself used
-// to prune, over files Walk did not prune outright.
+// gitignore is what the walk learned about ignored paths — for a
+// repository, what git itself ignores there (gitIgnored); elsewhere,
+// the rules of each .gitignore found, scoped to the directory that
+// declared it — which a caller's own post-hoc filtering pass
+// (FilterWalked) needs to reproduce the same exclusion decisions Walk
+// itself used to prune, over files Walk did not prune outright. git is
+// asked afresh on every call, never cached: an exclude rule can change
+// without any directory's mtime moving.
 //
 // A directory whose fresh stat mtime still matches prev's own record
 // for it is not re-read (os.ReadDir) — its cached file and subdirectory
@@ -116,14 +119,17 @@ type WalkDirEntry struct {
 // a path below it.
 func Walk(ctx context.Context, root string, prev WalkCache) (files []string, gitignore []GitignoreRule, boundaries []string, next WalkCache, err error) {
 	next = WalkCache{Dirs: make(map[string]WalkDirEntry)}
-	err = walkDir(ctx, root, ".", defaultExcludeRules(), prev, &next, &files, &gitignore, &boundaries)
+	err = walkDir(ctx, root, ".", false, defaultExcludeRules(), prev, &next, &files, &gitignore, &boundaries)
 	sort.Strings(files) // deterministic regardless of directory read order
 	return files, gitignore, boundaries, next, err
 }
 
 // walkDir visits relDir, then recurses into whichever of its own
-// subdirectories rules — ancestorRules plus relDir's own .gitignore,
-// see below — do not exclude.
+// subdirectories rules — ancestorRules plus relDir's own, see below —
+// do not exclude. A repository's root adds what git ignores in it, and
+// from there down (byGit) no .gitignore is read here: git has already
+// applied them. Outside a repository, or in one git cannot read,
+// relDir's .gitignore adds its rules.
 //
 // rules is never baked into what gets cached: WalkDirEntry.Subdirs
 // always holds every subdirectory a fresh os.ReadDir found (bar
@@ -131,12 +137,12 @@ func Walk(ctx context.Context, root string, prev WalkCache) (files []string, git
 // current rules on every call, in the loop below, whether that child
 // list came from a fresh read or from prev's own cache. This is
 // deliberate, not an oversight — a directory's own mtime does not move
-// when its .gitignore's *content* changes in place (the same miss
+// when an exclude rule's *content* changes in place (the same miss
 // loadGitignore's own comment names), so baking a prune decision into
 // the cached listing the way defaultExclude-only pruning safely could
 // would let a stale decision survive a rule change indefinitely
 // whenever the surrounding directory itself happened not to change.
-func walkDir(ctx context.Context, absRoot, relDir string, ancestorRules []GitignoreRule, prev WalkCache, next *WalkCache, files *[]string, gitignore *[]GitignoreRule, boundaries *[]string) error {
+func walkDir(ctx context.Context, absRoot, relDir string, byGit bool, ancestorRules []GitignoreRule, prev WalkCache, next *WalkCache, files *[]string, gitignore *[]GitignoreRule, boundaries *[]string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -167,7 +173,20 @@ func walkDir(ctx context.Context, absRoot, relDir string, ancestorRules []Gitign
 		*boundaries = append(*boundaries, relDir)
 	}
 
-	ownRules := loadGitignore(absRoot, relDir)
+	var ownRules []GitignoreRule
+	if HasGitDir(absDir) {
+		ignored, err := gitIgnored(ctx, absDir)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
+		}
+		byGit = err == nil
+		if byGit {
+			ownRules = []GitignoreRule{{dir: relDir, ignored: ignored, fromGitignore: true}}
+		}
+	}
+	if !byGit {
+		ownRules = loadGitignore(absRoot, relDir)
+	}
 	*gitignore = append(*gitignore, ownRules...)
 	rules := ancestorRules
 	if len(ownRules) > 0 {
@@ -214,7 +233,7 @@ func walkDir(ctx context.Context, absRoot, relDir string, ancestorRules []Gitign
 		if prunes(childRel, rules, *boundaries) {
 			continue
 		}
-		if err := walkDir(ctx, absRoot, childRel, rules, prev, next, files, gitignore, boundaries); err != nil {
+		if err := walkDir(ctx, absRoot, childRel, byGit, rules, prev, next, files, gitignore, boundaries); err != nil {
 			return err
 		}
 	}
@@ -224,7 +243,7 @@ func walkDir(ctx context.Context, absRoot, relDir string, ancestorRules []Gitign
 // prunes reports whether childRel should be skipped entirely — never
 // stat'd, never gaining a WalkCache entry, never contributing a file to
 // the result — using only rules safe to prune by: defaultExclude and
-// whatever .gitignore rules have been discovered on the way down to
+// whatever git ignores, or .gitignore rules say, on the way down to
 // this point (rules, built up in walkDir). Never scope.Exclude
 // (.giraffe/exclude) — that stays a post-hoc filter only, applied in
 // FilterWalked: a negated pattern there can reach back into an

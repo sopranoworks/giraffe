@@ -7,10 +7,10 @@ import (
 )
 
 // loadGitignore reads absRoot/relDir/.gitignore, if present, into
-// GitignoreRules scoped to relDir (".gitignore
-// is an exclusion source... regardless of whether .git exists"). A
-// missing file returns nil, not an error — the ordinary case for most
-// directories.
+// GitignoreRules scoped to relDir: .gitignore is an exclusion source
+// where there is no repository to ask too (a repository's own ignores
+// come from gitIgnored). A missing file returns nil, not an error —
+// the ordinary case for most directories.
 //
 // Read fresh on every call this package makes, never gated by
 // WalkCache's own directory-listing cache: editing a .gitignore file
