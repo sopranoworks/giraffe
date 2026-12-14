@@ -5,7 +5,9 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
+	"time"
 )
 
 // HasGitDir reports whether root has its own .git entry — a directory
@@ -32,6 +34,12 @@ func HasGitDir(root string) bool {
 // unseen and reads it fresh.
 type WalkCache struct {
 	Dirs map[string]WalkDirEntry // key: root-relative directory path, "." for root itself
+	// Repos is git's answer for each repository root walked, by the
+	// same key.
+	Repos map[string]GitAnswer
+	// Asked is true when this call asked git and kept what it said, so
+	// that the cache is worth writing down. It is not persisted.
+	Asked bool
 }
 
 // WalkDirEntry is one directory's own state as of the call that found
@@ -47,6 +55,9 @@ type WalkDirEntry struct {
 	ModTime int64
 	Files   []string
 	Subdirs []string
+	// Gitignore is the state of the directory's .gitignore, in a
+	// repository: a change made in place moves no directory's mtime.
+	Gitignore string
 }
 
 // Walk resolves every regular file (and symlink — never followed, so a
@@ -64,9 +75,9 @@ type WalkDirEntry struct {
 // the rules of each .gitignore found, scoped to the directory that
 // declared it — which a caller's own post-hoc filtering pass
 // (FilterWalked) needs to reproduce the same exclusion decisions Walk
-// itself used to prune, over files Walk did not prune outright. git is
-// asked afresh on every call, never cached: an exclude rule can change
-// without any directory's mtime moving.
+// itself used to prune, over files Walk did not prune outright. git's
+// answer is kept in the cache and used again while what it rests on
+// is unchanged (GitAnswer).
 //
 // A directory whose fresh stat mtime still matches prev's own record
 // for it is not re-read (os.ReadDir) — its cached file and subdirectory
@@ -118,18 +129,121 @@ type WalkDirEntry struct {
 // gitignore: a rule discovered above a boundary must not be applied to
 // a path below it.
 func Walk(ctx context.Context, root string, prev WalkCache) (files []string, gitignore []GitignoreRule, boundaries []string, next WalkCache, err error) {
-	next = WalkCache{Dirs: make(map[string]WalkDirEntry)}
-	err = walkDir(ctx, root, ".", false, defaultExcludeRules(), prev, &next, &files, &gitignore, &boundaries)
-	sort.Strings(files) // deterministic regardless of directory read order
-	return files, gitignore, boundaries, next, err
+	w := &walker{ctx: ctx, absRoot: root, prev: prev, askedAt: make(map[string]time.Time)}
+	for {
+		stale, err := w.pass()
+		if err != nil {
+			return nil, nil, nil, WalkCache{}, err
+		}
+		if len(stale) == 0 {
+			break
+		}
+		// Something a kept answer rests on has changed. What it pruned
+		// may be wrong, so the tree is gone over again, over the
+		// listings just read, with git asked about those repositories.
+		w.prev, w.stale = w.next, stale
+	}
+	w.dropRacy()
+	sort.Strings(w.files) // deterministic regardless of directory read order
+	return w.files, w.gitignore, w.boundaries, w.next, nil
+}
+
+// racyWindow covers the lag of a file system's clock behind the
+// process's: a change stamped this long before git was asked may have
+// come after.
+const racyWindow = 20 * time.Millisecond
+
+// walker is one Walk call's state.
+type walker struct {
+	ctx        context.Context
+	absRoot    string
+	prev       WalkCache
+	stale      map[string]bool      // repositories whose kept answer is not to be used
+	askedAt    map[string]time.Time // repositories asked, in any pass, and when
+	next       WalkCache
+	files      []string
+	gitignore  []GitignoreRule
+	boundaries []string
+
+	kept    map[string]bool      // repositories answered from prev in this pass
+	changed map[string]bool      // those of them whose tree differs from prev's
+	nested  map[string][]string  // the repositories found nested in each
+	newest  map[string]time.Time // the latest mtime seen in each one's tree
+}
+
+// pass walks the tree once, and returns the repositories it answered
+// from the cache whose answer no longer holds.
+func (w *walker) pass() (stale map[string]bool, err error) {
+	w.next = WalkCache{Dirs: make(map[string]WalkDirEntry), Repos: make(map[string]GitAnswer)}
+	w.files, w.gitignore, w.boundaries = nil, nil, nil
+	w.kept, w.changed = make(map[string]bool), make(map[string]bool)
+	w.nested, w.newest = make(map[string][]string), make(map[string]time.Time)
+	if err := w.walkDir(".", "", defaultExcludeRules()); err != nil {
+		return nil, err
+	}
+	stale = make(map[string]bool)
+	for repo, answer := range w.next.Repos {
+		nested := w.nested[repo]
+		slices.Sort(nested)
+		if w.kept[repo] {
+			if w.changed[repo] || !slices.Equal(nested, answer.Nested) {
+				stale[repo] = true
+			}
+			continue
+		}
+		answer.Nested = nested
+		w.next.Repos[repo] = answer
+	}
+	return stale, nil
+}
+
+// dropRacy forgets an answer given while its repository was still being
+// written to: the cache would hold the new names beside an answer that
+// may not have seen them, and nothing would ever ask again. It is not
+// kept, so the next call asks.
+func (w *walker) dropRacy() {
+	for repo, at := range w.askedAt {
+		answer, ok := w.next.Repos[repo]
+		if !ok {
+			continue
+		}
+		newest := w.newest[repo]
+		for _, p := range answer.Watched {
+			if info, err := os.Stat(p); err == nil && info.ModTime().After(newest) {
+				newest = info.ModTime()
+			}
+		}
+		if newest.After(at.Add(-racyWindow)) {
+			delete(w.next.Repos, repo)
+			continue
+		}
+		w.next.Asked = true
+	}
+}
+
+// answerFor is git's answer for the repository rooted at relDir: the
+// kept one while its sources are as they were, else a new one.
+func (w *walker) answerFor(relDir, absDir string) (GitAnswer, error) {
+	if a, ok := w.prev.Repos[relDir]; ok && !w.stale[relDir] && a.Stamp == stampOf(a.Watched) {
+		if _, asked := w.askedAt[relDir]; !asked {
+			w.kept[relDir] = true
+		}
+		return a, nil
+	}
+	at := time.Now()
+	a, err := askGit(w.ctx, absDir)
+	if err == nil {
+		w.askedAt[relDir] = at
+	}
+	return a, err
 }
 
 // walkDir visits relDir, then recurses into whichever of its own
 // subdirectories rules — ancestorRules plus relDir's own, see below —
 // do not exclude. A repository's root adds what git ignores in it, and
-// from there down (byGit) no .gitignore is read here: git has already
-// applied them. Outside a repository, or in one git cannot read,
-// relDir's .gitignore adds its rules.
+// from there down (repo, that root) no .gitignore is read here: git has
+// already applied them. Outside a repository, or in one git cannot
+// read, repo is "" and relDir's .gitignore adds its rules.
 //
 // rules is never baked into what gets cached: WalkDirEntry.Subdirs
 // always holds every subdirectory a fresh os.ReadDir found (bar
@@ -142,12 +256,12 @@ func Walk(ctx context.Context, root string, prev WalkCache) (files []string, git
 // the cached listing the way defaultExclude-only pruning safely could
 // would let a stale decision survive a rule change indefinitely
 // whenever the surrounding directory itself happened not to change.
-func walkDir(ctx context.Context, absRoot, relDir string, byGit bool, ancestorRules []GitignoreRule, prev WalkCache, next *WalkCache, files *[]string, gitignore *[]GitignoreRule, boundaries *[]string) error {
-	if err := ctx.Err(); err != nil {
+func (w *walker) walkDir(relDir, repo string, ancestorRules []GitignoreRule) error {
+	if err := w.ctx.Err(); err != nil {
 		return err
 	}
 
-	absDir := filepath.Join(absRoot, relDir)
+	absDir := filepath.Join(w.absRoot, relDir)
 	info, err := os.Stat(absDir)
 	if err != nil {
 		if os.IsNotExist(err) && relDir != "." {
@@ -169,25 +283,35 @@ func walkDir(ctx context.Context, absRoot, relDir string, byGit bool, ancestorRu
 	// root itself (relDir == ".") is never a boundary of itself, even
 	// when it has its own .git (the ordinary hasGit case) — there is
 	// nothing "outside" root within this one Walk call.
-	if relDir != "." && HasGitDir(absDir) {
-		*boundaries = append(*boundaries, relDir)
+	isRepo := HasGitDir(absDir)
+	if relDir != "." && isRepo {
+		w.boundaries = append(w.boundaries, relDir)
+		if repo != "" {
+			w.nested[repo] = append(w.nested[repo], relDir)
+		}
 	}
 
 	var ownRules []GitignoreRule
-	if HasGitDir(absDir) {
-		ignored, err := gitIgnored(ctx, absDir)
-		if ctxErr := ctx.Err(); ctxErr != nil {
+	if isRepo {
+		answer, err := w.answerFor(relDir, absDir)
+		if ctxErr := w.ctx.Err(); ctxErr != nil {
 			return ctxErr
 		}
-		byGit = err == nil
-		if byGit {
+		repo = ""
+		if err == nil {
+			repo = relDir
+			w.next.Repos[relDir] = answer
+			ignored := make(map[string]bool, len(answer.Ignored))
+			for _, p := range answer.Ignored {
+				ignored[p] = true
+			}
 			ownRules = []GitignoreRule{{dir: relDir, ignored: ignored, fromGitignore: true}}
 		}
 	}
-	if !byGit {
-		ownRules = loadGitignore(absRoot, relDir)
+	if repo == "" {
+		ownRules = loadGitignore(w.absRoot, relDir)
 	}
-	*gitignore = append(*gitignore, ownRules...)
+	w.gitignore = append(w.gitignore, ownRules...)
 	rules := ancestorRules
 	if len(ownRules) > 0 {
 		rules = make([]GitignoreRule, 0, len(ancestorRules)+len(ownRules))
@@ -195,9 +319,10 @@ func walkDir(ctx context.Context, absRoot, relDir string, byGit bool, ancestorRu
 		rules = append(rules, ownRules...)
 	}
 
+	old, had := w.prev.Dirs[relDir]
 	var fileNames, subdirNames []string
-	if cached, ok := prev.Dirs[relDir]; ok && cached.ModTime == mtime {
-		fileNames, subdirNames = cached.Files, cached.Subdirs
+	if had && old.ModTime == mtime {
+		fileNames, subdirNames = old.Files, old.Subdirs
 	} else {
 		entries, err := os.ReadDir(absDir)
 		if err != nil {
@@ -223,21 +348,45 @@ func walkDir(ctx context.Context, absRoot, relDir string, byGit bool, ancestorRu
 			}
 		}
 	}
-	next.Dirs[relDir] = WalkDirEntry{ModTime: mtime, Files: fileNames, Subdirs: subdirNames}
+	entry := WalkDirEntry{ModTime: mtime, Files: fileNames, Subdirs: subdirNames}
+	if repo != "" {
+		w.saw(repo, info.ModTime())
+		if slices.Contains(fileNames, ".gitignore") {
+			file := filepath.Join(absDir, ".gitignore")
+			entry.Gitignore = fileStamp(file)
+			if gi, err := os.Stat(file); err == nil {
+				w.saw(repo, gi.ModTime())
+			}
+		}
+		// Names, not mtimes: a file saved by renaming a new one over it
+		// moves its directory's mtime and changes nothing git says.
+		if w.kept[repo] && (!had || old.Gitignore != entry.Gitignore ||
+			!slices.Equal(old.Files, fileNames) || !slices.Equal(old.Subdirs, subdirNames)) {
+			w.changed[repo] = true
+		}
+	}
+	w.next.Dirs[relDir] = entry
 
 	for _, f := range fileNames {
-		*files = append(*files, path.Join(relDir, f))
+		w.files = append(w.files, path.Join(relDir, f))
 	}
 	for _, d := range subdirNames {
 		childRel := path.Join(relDir, d)
-		if prunes(childRel, rules, *boundaries) {
+		if prunes(childRel, rules, w.boundaries) {
 			continue
 		}
-		if err := walkDir(ctx, absRoot, childRel, byGit, rules, prev, next, files, gitignore, boundaries); err != nil {
+		if err := w.walkDir(childRel, repo, rules); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// saw records an mtime met in repo's tree.
+func (w *walker) saw(repo string, mtime time.Time) {
+	if mtime.After(w.newest[repo]) {
+		w.newest[repo] = mtime
+	}
 }
 
 // prunes reports whether childRel should be skipped entirely — never

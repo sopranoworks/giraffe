@@ -128,6 +128,7 @@ type pipelineResult struct {
 	currentPaths map[string]bool
 	enumBlob     []byte
 	walkBlob     []byte
+	asked        bool
 	enumChanged  bool
 	rootProject  string
 }
@@ -568,6 +569,7 @@ func runPipeline(ctx context.Context, root string, scope scanner.Scope, ro *Stor
 		currentPaths: prodOut.currentPaths,
 		enumBlob:     enumOut.enumBlob,
 		walkBlob:     enumOut.walkBlob,
+		asked:        enumOut.asked,
 		enumChanged:  enumChanged,
 		rootProject:  rootProject,
 	}, nil

@@ -1,6 +1,7 @@
 package index
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -216,10 +217,23 @@ func update(ctx context.Context, root string, scope scanner.Scope, assignments m
 	// from "no entry decoded" to "no key touched at
 	// all"): nothing about any file, or the enumeration cache, needs to
 	// change, so the existing store is returned exactly as it was
-	// opened.
+	// opened. The one exception is what git was asked to say: it is
+	// written down, when no one else is writing, so that the next call
+	// need not ask again. That is not counted in KeysWritten.
 	if len(changes) == 0 && len(deletes) == 0 {
-		keep = true
-		return ro, stats, false, nil
+		if old, _ := ro.walkBlob(); !result.asked || bytes.Equal(old, result.walkBlob) {
+			keep = true
+			return ro, stats, false, nil
+		}
+		if *lock == nil {
+			if *lock, err = tryLock(root); err != nil || *lock == nil {
+				keep = true
+				return ro, stats, false, nil
+			}
+		}
+		keep = true // closed by keepWalk
+		store, err = keepWalk(ctx, root, ro, result.walkBlob)
+		return store, stats, false, err
 	}
 
 	if *lock == nil {
@@ -253,6 +267,30 @@ func update(ctx context.Context, root string, scope scanner.Scope, assignments m
 	stats.KeysWritten = keysWritten
 	store, err = reopen(ctx, root, target)
 	return store, stats, false, err
+}
+
+// keepWalk writes the walk cache alone and returns the store open for
+// reading again. It does not wait for other readers: the cache saves
+// the next call some work and nothing depends on it.
+func keepWalk(ctx context.Context, root string, ro *Store, walk []byte) (*Store, error) {
+	if err := ro.Close(); err != nil {
+		return nil, err
+	}
+	brief, cancel := context.WithTimeout(ctx, lockPoll)
+	defer cancel()
+	target, err := openForWrite(brief, root)
+	if err != nil {
+		s, ok, openErr := openStore(root, true)
+		if !ok {
+			return nil, cmp.Or(openErr, err)
+		}
+		return s, nil
+	}
+	if _, err := target.commit(nil, nil, cacheBlobs{walk: walk}, commitDifferential); err != nil {
+		_ = target.Close()
+		return nil, err
+	}
+	return reopen(ctx, root, target)
 }
 
 // readLines reads root/Dir/name as a list of trimmed, non-empty lines

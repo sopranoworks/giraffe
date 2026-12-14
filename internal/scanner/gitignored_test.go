@@ -108,7 +108,7 @@ func excludedRepo(t *testing.T) string {
 
 	writeFile(t, root, ".worktrees/one/pkg/a/a.go", "package a\n")
 	writeFile(t, root, ".worktrees/two/pkg/b/b.go", "package b\n")
-	writeFile(t, root, "scratchbuild/pkg/a/a.go", "package a\n")
+	writeFile(t, root, "outputs/pkg/a/a.go", "package a\n")
 	appendFile(t, filepath.Join(root, ".git", "info", "exclude"), ".worktrees/\n/pkg/a/local.go\n")
 
 	writeFile(t, root, ".gitignore", "build/\ngen/*\n!gen/keep\n*.log\n!pkg/b/kept.log\n")
@@ -128,11 +128,11 @@ func TestWalk_IgnoresWhatGitIgnores(t *testing.T) {
 	for name, global := range map[string]func(t *testing.T, home string){
 		"core.excludesFile": func(t *testing.T, home string) {
 			excludes := filepath.Join(home, "excludes")
-			appendFile(t, excludes, "scratchbuild/\n")
+			appendFile(t, excludes, "outputs/\n")
 			appendFile(t, filepath.Join(home, ".gitconfig"), "[core]\n\texcludesFile = "+excludes+"\n")
 		},
 		"default global file": func(t *testing.T, home string) {
-			appendFile(t, filepath.Join(home, ".config", "git", "ignore"), "scratchbuild/\n")
+			appendFile(t, filepath.Join(home, ".config", "git", "ignore"), "outputs/\n")
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -144,7 +144,9 @@ func TestWalk_IgnoresWhatGitIgnores(t *testing.T) {
 			if !slices.Equal(kept, want) {
 				t.Errorf("walk kept %q, git keeps %q", kept, want)
 			}
-			ignored := []string{".worktrees", "scratchbuild", "build", "gen/drop", "onlyignored"}
+			// Not onlyignored: git ignores what is in it, not the
+			// directory, so the walk reads it (and finds nothing to keep).
+			ignored := []string{".worktrees", "outputs", "build", "gen/drop"}
 			notOpened(t, cache, ignored...)
 
 			// A rule added where no directory's mtime moves still takes

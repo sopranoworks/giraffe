@@ -30,6 +30,9 @@ func encodeWalkCache(w scanner.WalkCache) []byte {
 	for _, d := range dirs {
 		e := w.Dirs[d]
 		fmt.Fprintf(&buf, "D\t%s\t%d\n", sanitize(d), e.ModTime)
+		if e.Gitignore != "" {
+			fmt.Fprintf(&buf, "G\t%s\t%s\n", sanitize(d), e.Gitignore)
+		}
 		files := append([]string(nil), e.Files...)
 		sort.Strings(files)
 		for _, f := range files {
@@ -41,6 +44,24 @@ func encodeWalkCache(w scanner.WalkCache) []byte {
 			fmt.Fprintf(&buf, "S\t%s\t%s\n", sanitize(d), sanitize(sd))
 		}
 	}
+	repos := make([]string, 0, len(w.Repos))
+	for r := range w.Repos {
+		repos = append(repos, r)
+	}
+	sort.Strings(repos)
+	for _, r := range repos {
+		a := w.Repos[r]
+		fmt.Fprintf(&buf, "R\t%s\t%s\n", sanitize(r), a.Stamp)
+		// Quoted: a name git ignores is matched byte for byte.
+		for _, list := range []struct {
+			tag   string
+			paths []string
+		}{{"W", a.Watched}, {"N", a.Nested}, {"I", a.Ignored}} {
+			for _, p := range list.paths {
+				fmt.Fprintf(&buf, "%s\t%s\t%s\n", list.tag, sanitize(r), strconv.Quote(p))
+			}
+		}
+	}
 	return []byte(buf.String())
 }
 
@@ -49,7 +70,7 @@ func encodeWalkCache(w scanner.WalkCache) []byte {
 // correct response is to walk cold, the same discard-and-rebuild
 // convention the rest of the store follows.
 func decodeWalkCache(blob []byte) (scanner.WalkCache, bool) {
-	w := scanner.WalkCache{Dirs: make(map[string]scanner.WalkDirEntry)}
+	w := scanner.WalkCache{Dirs: make(map[string]scanner.WalkDirEntry), Repos: make(map[string]scanner.GitAnswer)}
 	for _, line := range strings.Split(string(blob), "\n") {
 		if line == "" {
 			continue
@@ -59,8 +80,32 @@ func decodeWalkCache(blob []byte) (scanner.WalkCache, bool) {
 			return scanner.WalkCache{}, false
 		}
 		tag, dir, rest := fields[0], fields[1], fields[2]
+		switch tag {
+		case "R", "W", "N", "I":
+			a := w.Repos[dir]
+			if tag == "R" {
+				a.Stamp = rest
+			} else {
+				p, err := strconv.Unquote(rest)
+				if err != nil {
+					return scanner.WalkCache{}, false
+				}
+				switch tag {
+				case "W":
+					a.Watched = append(a.Watched, p)
+				case "N":
+					a.Nested = append(a.Nested, p)
+				case "I":
+					a.Ignored = append(a.Ignored, p)
+				}
+			}
+			w.Repos[dir] = a
+			continue
+		}
 		e := w.Dirs[dir]
 		switch tag {
+		case "G":
+			e.Gitignore = rest
 		case "D":
 			mtime, err := strconv.ParseInt(rest, 10, 64)
 			if err != nil {

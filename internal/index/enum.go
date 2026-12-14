@@ -26,6 +26,7 @@ type enumerateOutcome struct {
 	markerPaths []string
 	enumBlob    []byte
 	walkBlob    []byte
+	asked       bool // git was asked what it ignores, and the answer is in walkBlob
 	err         error
 }
 
@@ -284,6 +285,7 @@ func finishEnumeration(root string, scope scanner.Scope, hasGit, fpOK bool, modT
 	// comment on why that needs no separate stat-based verification the
 	// way the tracked half's cache does).
 	out.walkBlob = encodeWalkCache(walked.cache)
+	out.asked = walked.cache.Asked
 	out.markerPaths = append(append([]string{}, tracked.markers...), walkedMarkers...)
 
 	if cacheOK {
