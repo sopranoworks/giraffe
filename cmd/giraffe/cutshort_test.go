@@ -26,9 +26,15 @@ import (
 // not after a fixed time.
 const cutAfterEnv = "GIRAFFE_TEST_CUT_AFTER_TX"
 
-const storeFile = ".giraffe/cache/store.bolt"
+const (
+	storeFile = ".giraffe/cache/store.bolt"
+	lockFile  = ".giraffe/cache/store.lock"
+)
 
 func TestMain(m *testing.M) {
+	if os.Getenv(childEnv) != "" {
+		helperMain()
+	}
 	if v := os.Getenv(cutAfterEnv); v != "" {
 		helperCutShort(v)
 	}
@@ -196,7 +202,7 @@ func TestCutShort_FirstBuildIsRebuilt(t *testing.T) {
 	if caches != 0 {
 		t.Errorf("a first build cut short had written %d caches", caches)
 	}
-	if got, want := giraffeFiles(t, cut), []string{".giraffe/.gitignore", storeFile}; !slices.Equal(got, want) {
+	if got, want := giraffeFiles(t, cut), []string{".giraffe/.gitignore", storeFile, lockFile}; !slices.Equal(got, want) {
 		t.Errorf("a build cut short left %q, want %q", got, want)
 	}
 

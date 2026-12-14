@@ -17,7 +17,9 @@ package index
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"iter"
 	"os"
@@ -28,6 +30,7 @@ import (
 	"time"
 
 	bolt "go.etcd.io/bbolt"
+	bolterrors "go.etcd.io/bbolt/errors"
 
 	"github.com/sopranoworks/giraffe/internal/entry"
 )
@@ -93,34 +96,38 @@ type Store struct {
 	path string
 }
 
-// openStore opens root's store, discarding and recreating it if it does
-// not exist, does not open as a valid bbolt file, was written by a
-// different schema version (never migrated, always rebuilt),
-// or was left without its complete mark by a write that never finished
-// (keyComplete).
-// readOnly=true refuses to create a missing file (returns ok=false
-// instead) — used by the fast "nothing changed" path, which must never
-// be the reason a store gets created.
+// openStore opens root's store. ok is false when there is none to
+// read: the file does not exist, is not a valid bbolt file, was
+// written by a different schema version, or was left without its
+// complete mark by a write that never finished (keyComplete). err is
+// errStoreBusy when another process holds the file, which says nothing
+// about what is in it.
+//
+// readOnly=true, the only way a search opens it, changes nothing
+// whatever it finds. readOnly=false, for the holder of the writer lock,
+// returns a store ready for writing, empty if the file had none to
+// read.
 func openStore(root string, readOnly bool) (s *Store, ok bool, err error) {
-	dir := filepath.Join(root, Dir, cacheDir)
-	path := filepath.Join(dir, storeFilename)
+	path := filepath.Join(root, Dir, cacheDir, storeFilename)
 
+	var db *bolt.DB
 	if readOnly {
 		if _, statErr := os.Stat(path); statErr != nil {
 			return nil, false, nil
 		}
-	}
-
-	db, openErr := bolt.Open(path, 0o644, &bolt.Options{ReadOnly: readOnly, Timeout: time.Second})
-	if openErr != nil {
-		if readOnly {
+		db, err = bolt.Open(path, 0o644, &bolt.Options{ReadOnly: true, Timeout: time.Second})
+		if errors.Is(err, bolterrors.ErrTimeout) {
+			return nil, false, errStoreBusy
+		}
+		if err != nil {
 			return nil, false, nil
 		}
-		// Not a bbolt file at all (or otherwise unreadable): the same
-		// "discard and rebuild" the old cache gave any undecodable
-		// content. Remove it and let the caller create fresh.
-		_ = os.Remove(path)
-		return nil, false, nil
+	} else {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		if db, err = openWriting(ctx, path); err != nil {
+			return nil, false, err
+		}
 	}
 
 	valid := false
@@ -133,29 +140,23 @@ func openStore(root string, readOnly bool) (s *Store, ok bool, err error) {
 		return nil
 	})
 	if !valid {
-		_ = db.Close()
 		if readOnly {
+			_ = db.Close()
 			return nil, false, nil
 		}
-		_ = os.Remove(path)
-		db, openErr = bolt.Open(path, 0o644, &bolt.Options{Timeout: time.Second})
-		if openErr != nil {
-			return nil, false, openErr
+		if err := reset(db); err != nil {
+			_ = db.Close()
+			return nil, false, err
 		}
 	}
 	return &Store{db: db, path: path}, true, nil
 }
 
-// createStore makes a fresh store at root, first removing anything
-// already there — used when a full rebuild is needed (something
-// changed, or the existing store failed to open). mkdir is separate
-// from bolt.Open's own file creation because cacheDir may not exist yet
-// on a first run.
-func createStore(root string) (*Store, error) {
-	dir := filepath.Join(root, Dir, cacheDir)
+// ensureCacheDir makes root's cache directory.
+func ensureCacheDir(root string) error {
 	_, statErr := os.Stat(filepath.Join(root, Dir))
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, fmt.Errorf("create %s/%s: %w", Dir, cacheDir, err)
+	if err := os.MkdirAll(filepath.Join(root, Dir, cacheDir), 0o755); err != nil {
+		return fmt.Errorf("create %s/%s: %w", Dir, cacheDir, err)
 	}
 	if os.IsNotExist(statErr) {
 		// A .giraffe/ giraffe creates ignores itself, so
@@ -164,41 +165,80 @@ func createStore(root string) (*Store, error) {
 		// operator's, and left as it is.
 		_ = os.WriteFile(filepath.Join(root, Dir, ".gitignore"), []byte("*\n"), 0o644)
 	}
-	path := filepath.Join(dir, storeFilename)
-	_ = os.Remove(path)
-	db, err := bolt.Open(path, 0o644, &bolt.Options{Timeout: time.Second})
+	return nil
+}
+
+// createStore makes root's store empty, ready for a whole build — used
+// when there is none to read. The file is emptied where it is, under
+// its exclusive lock, not removed and made again: another process may
+// have it open. The caller holds the writer lock.
+func createStore(root string) (*Store, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	return createStoreWaiting(ctx, root)
+}
+
+// createStoreWaiting is createStore, waiting until ctx ends for the
+// processes that have the file open.
+func createStoreWaiting(ctx context.Context, root string) (*Store, error) {
+	if err := ensureCacheDir(root); err != nil {
+		return nil, err
+	}
+	path := filepath.Join(root, Dir, cacheDir, storeFilename)
+	db, err := openWriting(ctx, path)
 	if err != nil {
 		return nil, fmt.Errorf("create store: %w", err)
 	}
-	if err := db.Update(func(tx *bolt.Tx) error {
-		for _, name := range [][]byte{bucketMeta, bucketEntries, bucketFiles, bucketEnum, bucketNameTrigrams, bucketCalls, bucketCallers} {
-			if _, err := tx.CreateBucketIfNotExists(name); err != nil {
-				return err
-			}
-		}
-		return tx.Bucket(bucketMeta).Put(keySchemaVersion, []byte(schemaVersion))
-	}); err != nil {
+	if err := reset(db); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("initialise store: %w", err)
 	}
 	return &Store{db: db, path: path}, nil
 }
 
+// reset drops everything db holds and lays out an empty store, without
+// its complete mark, in one transaction.
+func reset(db *bolt.DB) error {
+	return db.Update(func(tx *bolt.Tx) error {
+		var old [][]byte
+		if err := tx.ForEach(func(name []byte, _ *bolt.Bucket) error {
+			old = append(old, bytes.Clone(name))
+			return nil
+		}); err != nil {
+			return err
+		}
+		for _, name := range old {
+			if err := tx.DeleteBucket(name); err != nil {
+				return err
+			}
+		}
+		for _, name := range [][]byte{bucketMeta, bucketEntries, bucketFiles, bucketEnum, bucketNameTrigrams, bucketCalls, bucketCallers} {
+			if _, err := tx.CreateBucket(name); err != nil {
+				return err
+			}
+		}
+		return tx.Bucket(bucketMeta).Put(keySchemaVersion, []byte(schemaVersion))
+	})
+}
+
 // openForWrite reopens root's existing store read-write, for a
-// differential update: unlike createStore, it neither
-// removes nor recreates the file — the whole point is to modify what is
-// already there in place, so the entries and postings a change does not
-// touch are never even read. Only called once Refresh already knows,
-// from a prior read-only open, that the file exists and opens cleanly;
-// a failure here would mean it changed shape between the two opens,
-// which callers treat as any other I/O error.
-func openForWrite(root string) (*Store, error) {
+// differential update: unlike createStore, it empties nothing — the
+// whole point is to modify what is already there in place, so the
+// entries and postings a change does not touch are never even read.
+// Only called by the holder of the writer lock, once a read-only open
+// has shown the store to be sound; it waits until ctx ends for the
+// processes still reading it.
+func openForWrite(ctx context.Context, root string) (*Store, error) {
 	path := filepath.Join(root, Dir, cacheDir, storeFilename)
-	db, err := bolt.Open(path, 0o644, &bolt.Options{Timeout: time.Second})
-	if err != nil {
-		return nil, fmt.Errorf("reopen store for writing: %w", err)
+	for {
+		db, err := bolt.Open(path, 0o644, &bolt.Options{Timeout: 2 * lockPoll})
+		if err == nil {
+			return &Store{db: db, path: path}, nil
+		}
+		if !errors.Is(err, bolterrors.ErrTimeout) || ctx.Err() != nil {
+			return nil, fmt.Errorf("reopen store for writing: %w", err)
+		}
 	}
-	return &Store{db: db, path: path}, nil
 }
 
 // Close releases the store's mmap. Safe to call once, after every read

@@ -1,7 +1,9 @@
 package index
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -56,82 +58,145 @@ type Stats struct {
 // same differential mechanism with every scanned file treated as
 // changed and nothing to remove (the discard-and-rebuild ethos:
 // one mechanism, not a full-rewrite path kept separately in step).
+//
+// One process at a time writes a store (lock.go). A call that finds
+// another one building waits for it, within ctx's time, and then reads
+// what it built. The store returned is open for reading only, so that
+// searches share it.
 func Refresh(ctx context.Context, root string, scope scanner.Scope, assignments map[string]string) (*Store, Stats, error) {
-	ro, roOK, err := openStore(root, true)
+	var lock *writerLock
+	defer func() { lock.release() }()
+
+	for {
+		ro, ok, err := openStore(root, true)
+		if err != nil && !errors.Is(err, errStoreBusy) {
+			return nil, Stats{}, err
+		}
+		if ok {
+			store, stats, again, err := update(ctx, root, scope, assignments, ro, &lock)
+			if again {
+				continue
+			}
+			return store, stats, err
+		}
+		// Nothing to read: a build is needed, or one is under way.
+		// Either way the writer lock comes first, and with it in hand
+		// the store is looked at again — whoever held it may have
+		// built what is wanted here.
+		if lock == nil {
+			if lock, err = lockStore(ctx, root); err != nil {
+				return nil, Stats{}, err
+			}
+			continue
+		}
+		if errors.Is(err, errStoreBusy) {
+			wait, cancel := waiting(ctx)
+			err := pause(wait)
+			cancel()
+			if err != nil {
+				return nil, Stats{}, err
+			}
+			continue
+		}
+		return build(ctx, root, scope, assignments)
+	}
+}
+
+// build makes root's store from nothing: a first run, or a stale or
+// unreadable store being rebuilt whole. There is no prior store to
+// read, so nothing needs the whole corpus's changes in memory at once
+// — each file's contribution goes straight from the pipeline into the
+// emptied store's batch, in path order, and is committed in bounded
+// transactions (commitBatch), not in one transaction that holds the
+// whole index as bbolt nodes at once. The caller holds the writer lock.
+func build(ctx context.Context, root string, scope scanner.Scope, assignments map[string]string) (*Store, Stats, error) {
+	wait, cancel := waiting(ctx)
+	target, err := createStoreWaiting(wait, root)
+	cancel()
 	if err != nil {
 		return nil, Stats{}, err
 	}
-	if roOK {
-		defer func() {
-			if ro != nil {
-				_ = ro.Close()
-			}
-		}()
+	// A build that fails leaves the store without its complete mark,
+	// which every later open treats as none.
+	w := target.beginCommit(commitBulk)
+	result, err := runPipeline(ctx, root, scope, nil, assignments, filepath.Base(root), w.add)
+	if err != nil {
+		w.abort()
+		_ = target.Close()
+		return nil, Stats{}, err
 	}
-
-	// The pipeline (see
-	// pipeline.go) is Refresh's own concurrency boundary: it enumerates,
-	// classifies, dispatches whatever actually needs (re-)extraction
-	// through a fixed pool of extract workers, and resolves markerDirs
-	// and this root's own project name — all of which now happen inside
-	// the pipeline itself, since project resolution needs enumeration
-	// completely finished (see runPipeline's own comment on why that
-	// boundary sits where it does). ro may be nil (first run);
-	// runPipeline and everything it calls tolerate that the same way the
-	// code it replaced did.
-	fallbackProject := filepath.Base(root)
-
-	// A first run, or a stale or unreadable store being rebuilt from
-	// scratch (the discard-and-rebuild path): there is no prior
-	// store to read, so nothing needs the whole corpus's changes in
-	// memory at once — each file's contribution goes straight from the
-	// pipeline into a fresh store's batch, in path order, and is
-	// committed in bounded transactions (commitBatch), not in one
-	// transaction that holds the whole index as bbolt nodes at once.
-	if !roOK {
-		target, err := createStore(root)
-		if err != nil {
-			return nil, Stats{}, err
-		}
-		w := target.beginCommit(commitBulk)
-		result, err := runPipeline(ctx, root, scope, nil, assignments, fallbackProject, w.add)
-		if err != nil {
-			w.abort()
-			_ = target.Close()
-			_ = os.Remove(target.path)
-			return nil, Stats{}, err
-		}
-		keysWritten, err := w.finish(cacheBlobs{enum: result.enumBlob, writeEnum: true, walk: result.walkBlob})
-		if err != nil {
-			_ = target.Close()
-			_ = os.Remove(target.path)
-			return nil, Stats{}, err
-		}
-		return target, Stats{
-			RootProject: result.rootProject,
-			Warnings:    result.warnings,
-			Dispatched:  result.dispatched,
-			Reused:      result.unchanged,
-			KeysWritten: keysWritten,
-		}, nil
+	keysWritten, err := w.finish(cacheBlobs{enum: result.enumBlob, writeEnum: true, walk: result.walkBlob})
+	if err != nil {
+		_ = target.Close()
+		return nil, Stats{}, err
 	}
+	store, err := reopen(ctx, root, target)
+	if err != nil {
+		return nil, Stats{}, err
+	}
+	return store, Stats{
+		RootProject: result.rootProject,
+		Warnings:    result.warnings,
+		Dispatched:  result.dispatched,
+		Reused:      result.unchanged,
+		KeysWritten: keysWritten,
+	}, nil
+}
 
-	// A store exists: its records decide what changed, and the pipeline
-	// reads it (classify, carryForward) for as long as it runs, so the
-	// changes are collected first and written once it is closed — the
-	// differential update, bounded by the change, not
-	// the corpus.
+// reopen closes a store just written and opens it for reading, so that
+// no search holds the exclusive lock while it answers. The writer lock,
+// still held, keeps any build from starting in between.
+func reopen(ctx context.Context, root string, written *Store) (*Store, error) {
+	if err := written.Close(); err != nil {
+		return nil, err
+	}
+	ctx, cancel := waiting(ctx)
+	defer cancel()
+	for {
+		s, ok, err := openStore(root, true)
+		if ok {
+			return s, nil
+		}
+		if !errors.Is(err, errStoreBusy) {
+			return nil, fmt.Errorf("reopen store: %w", cmp.Or(err, errors.New("it cannot be read back")))
+		}
+		if err := pause(ctx); err != nil {
+			return nil, err
+		}
+	}
+}
+
+// update brings a readable store, open in ro, up to date. again is
+// true when another process took the writer lock first: ro is closed,
+// the lock is now held, and the caller starts over.
+//
+// While ro is open no process can write the store, so what the
+// pipeline finds against it still holds once the writer lock is taken.
+func update(ctx context.Context, root string, scope scanner.Scope, assignments map[string]string, ro *Store, lock **writerLock) (store *Store, stats Stats, again bool, err error) {
+	keep := false
+	defer func() {
+		if !keep {
+			_ = ro.Close()
+		}
+	}()
+
+	// The pipeline (see pipeline.go) is Refresh's own concurrency
+	// boundary: it enumerates, classifies, dispatches whatever actually
+	// needs (re-)extraction through a fixed pool of extract workers,
+	// and resolves markerDirs and this root's own project name. It
+	// reads the store (classify, carryForward) for as long as it runs,
+	// so the changes are collected first and written once it is closed
+	// — the differential update, bounded by the change, not the corpus.
 	var changes []fileChange
 	collect := func(c fileChange) error {
 		changes = append(changes, c)
 		return nil
 	}
-	result, err := runPipeline(ctx, root, scope, ro, assignments, fallbackProject, collect)
+	result, err := runPipeline(ctx, root, scope, ro, assignments, filepath.Base(root), collect)
 	if err != nil {
-		return nil, Stats{}, err
+		return nil, Stats{}, false, err
 	}
 
-	var stats Stats
 	stats.RootProject = result.rootProject
 	stats.Warnings = result.warnings
 	stats.Dispatched = result.dispatched
@@ -153,26 +218,41 @@ func Refresh(ctx context.Context, root string, scope scanner.Scope, assignments 
 	// change, so the existing store is returned exactly as it was
 	// opened.
 	if len(changes) == 0 && len(deletes) == 0 {
-		r := ro
-		ro = nil // ownership transferred to the caller; the deferred Close above must not also close it
-		return r, stats, nil
+		keep = true
+		return ro, stats, false, nil
 	}
 
-	writeEnum := result.enumChanged
-	_ = ro.Close()
-	ro = nil
-	target, err := openForWrite(root)
-	if err != nil {
-		return nil, Stats{}, err
+	if *lock == nil {
+		if *lock, err = tryLock(root); err != nil {
+			return nil, Stats{}, false, err
+		}
+		if *lock == nil {
+			_ = ro.Close()
+			keep = true
+			if *lock, err = lockStore(ctx, root); err != nil {
+				return nil, Stats{}, false, err
+			}
+			return nil, Stats{}, true, nil
+		}
 	}
-	caches := cacheBlobs{enum: result.enumBlob, writeEnum: writeEnum, walk: result.walkBlob}
+
+	_ = ro.Close()
+	keep = true
+	wait, cancel := waiting(ctx)
+	defer cancel()
+	target, err := openForWrite(wait, root)
+	if err != nil {
+		return nil, Stats{}, false, err
+	}
+	caches := cacheBlobs{enum: result.enumBlob, writeEnum: result.enumChanged, walk: result.walkBlob}
 	keysWritten, err := target.commit(changes, deletes, caches, commitDifferential)
 	if err != nil {
 		_ = target.Close()
-		return nil, Stats{}, err
+		return nil, Stats{}, false, err
 	}
 	stats.KeysWritten = keysWritten
-	return target, stats, nil
+	store, err = reopen(ctx, root, target)
+	return store, stats, false, err
 }
 
 // readLines reads root/Dir/name as a list of trimmed, non-empty lines

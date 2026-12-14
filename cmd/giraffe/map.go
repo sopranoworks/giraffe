@@ -84,10 +84,10 @@ var continueFn = continueBuild
 // usual reason is a first build of a large repository, and an agent may
 // never run giraffe itself, so without this the build would be
 // cut at the bound in every session and no session would get a map.
-// The map still exits at once — this process ends, releasing the store,
-// and the prepare (whose store open waits a second for it) builds the
-// index in its own process group, its output going nowhere, under its
-// own ceilings. The next session's map finds the index.
+// The map still exits at once — this process ends, releasing the store
+// and the writer lock, and the prepare (which waits for that lock)
+// builds the index in its own process group, its output going nowhere,
+// under its own ceilings. The next session's map finds the index.
 func continueBuild() error {
 	exe, err := os.Executable()
 	if err != nil {
