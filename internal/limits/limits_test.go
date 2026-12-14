@@ -139,20 +139,50 @@ func TestEnforce_TimeoutFailsTheCommand(t *testing.T) {
 
 // TestEnforce_TimeoutNamesGOMEMLIMITAsASuspect: a bare "timed
 // out" gives no way to tell a slow query from GOMEMLIMIT-driven GC
-// thrashing. The message must name the configured GOMEMLIMIT value and a
-// GC-pressure indicator, so the failure is diagnosable.
+// thrashing. When the collector's numbers point at it, the message must
+// name the configured GOMEMLIMIT value and a GC-pressure indicator, so
+// the failure is diagnosable. The numbers are given, not produced: what
+// a real thrash reads depends on the machine.
 func TestEnforce_TimeoutNamesGOMEMLIMITAsASuspect(t *testing.T) {
-	_, out := runHelper(t, "timeout")
-	if !strings.Contains(out, "GOMEMLIMIT") {
-		t.Fatalf("expected the timeout message to name GOMEMLIMIT as a suspect, got: %s", out)
+	cfg := Config{HeapLimit: 77 << 20, Timeout: time.Second}
+	for _, c := range []struct {
+		fraction float64
+		procs    int
+		suspect  bool
+	}{
+		{0.06, 16, true}, // about one processor of sixteen
+		{0.22, 4, true},
+		{0.62, 1, true},
+		{0.5 / 8, 8, true}, // at the threshold
+		{0.022, 16, false},
+		{0.003, 10, false},
+		{0.40, 1, false},
+		{0, 8, false},
+	} {
+		out := timeoutMessage(cfg, c.fraction, c.procs, 40)
+		if got := strings.Contains(out, "suspect: GOMEMLIMIT"); got != c.suspect {
+			t.Fatalf("GC CPU fraction %g on %d processors: suspect named = %v, want %v: %s", c.fraction, c.procs, got, c.suspect, out)
+		}
+		if !strings.Contains(out, "GC CPU fraction") {
+			t.Fatalf("expected a GC-pressure indicator in the message, got: %s", out)
+		}
 	}
 	// 77 << 20 = 80,740,352 bytes; assert the configured value itself
 	// appears, not just the word GOMEMLIMIT.
-	if !strings.Contains(out, "80740352") {
+	if out := timeoutMessage(cfg, 0.5, 4, 40); !strings.Contains(out, "80740352") {
 		t.Fatalf("expected the configured GOMEMLIMIT value (80740352 bytes) in the message, got: %s", out)
 	}
-	if !strings.Contains(out, "GC CPU fraction") {
-		t.Fatalf("expected a GC-pressure indicator alongside the suspicion, got: %s", out)
+}
+
+// A command that was only slow is told it ran out of time: the sleeping
+// helper gives the collector nothing to do.
+func TestEnforce_TimeoutWithoutGCPressureSaysRanOutOfTime(t *testing.T) {
+	_, out := runHelper(t, "timeout")
+	if !strings.Contains(out, "timed out: the command ran out of its 200ms") || !strings.Contains(out, "GC CPU fraction") {
+		t.Fatalf("expected the message to say the command ran out of time and to report the GC numbers, got: %s", out)
+	}
+	if strings.Contains(out, "suspect") || strings.Contains(out, "GOMEMLIMIT") {
+		t.Fatalf("expected no suspect without GC pressure, got: %s", out)
 	}
 }
 

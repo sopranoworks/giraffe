@@ -188,24 +188,44 @@ func Enforce(ctx context.Context, cfg Config) (context.Context, context.CancelFu
 //
 // GOMEMLIMIT is soft — a runaway heap under a low ceiling does
 // not fail on its own, it GCs harder, which stalls the command until this
-// timeout fires. Without a hint, that surfaces as a bare "timed out" with
-// no way to tell a slow query from a heap fight. The message names
-// GOMEMLIMIT (cfg.HeapLimit) as a suspect and reports GCCPUFraction — the
-// fraction of CPU time spent in GC, cheap to read from runtime.MemStats
-// and a direct measure of the pressure that composition depends on.
+// timeout fires, so the message tells that apart from plain slowness
+// (timeoutMessage).
 func Watch(ctx context.Context, done <-chan struct{}, cfg Config, onTimeout func(msg string)) {
 	select {
 	case <-done:
 	case <-ctx.Done():
 		var m runtime.MemStats
 		runtime.ReadMemStats(&m)
-		msg := fmt.Sprintf(
-			"giraffe: timed out (suspect: GOMEMLIMIT=%d bytes — a low heap ceiling causes GC thrashing that surfaces as a timeout, not an allocation failure; GC CPU fraction at timeout: %.1f%%, %d collections so far)\n",
-			cfg.HeapLimit, m.GCCPUFraction*100, m.NumGC)
+		msg := timeoutMessage(cfg, m.GCCPUFraction, runtime.GOMAXPROCS(0), m.NumGC)
 		fmt.Fprint(os.Stderr, msg)
 		if onTimeout != nil {
 			onTimeout(msg)
 		}
 		os.Exit(1)
 	}
+}
+
+// gcSuspectCPUs is how much processor time the garbage collector must
+// have taken, in CPUs averaged over the whole run, for a timeout to be
+// laid to GOMEMLIMIT. MemStats.GCCPUFraction is a share of all the
+// processors the program may use, so the threshold on it is
+// gcSuspectCPUs/GOMAXPROCS: the same collector working against the
+// ceiling reads as a small fraction on many processors and a large one
+// on few. A heap held against its ceiling keeps the collector running
+// without pause, at about one processor's worth of work or a good part
+// of one; a command that is merely slow spends a small part of that.
+const gcSuspectCPUs = 0.5
+
+// timeoutMessage is what Watch says: GOMEMLIMIT is named as the suspect
+// only when the collector's own numbers point at it, and otherwise they
+// are reported as they are.
+func timeoutMessage(cfg Config, gcFraction float64, procs int, collections uint32) string {
+	if gcFraction*float64(procs) >= gcSuspectCPUs {
+		return fmt.Sprintf(
+			"giraffe: timed out (suspect: GOMEMLIMIT=%d bytes — a low heap ceiling causes GC thrashing that surfaces as a timeout, not an allocation failure; GC CPU fraction at timeout: %.1f%%, %d collections so far)\n",
+			cfg.HeapLimit, gcFraction*100, collections)
+	}
+	return fmt.Sprintf(
+		"giraffe: timed out: the command ran out of its %s (GIRAFFE_LIMIT_TIMEOUT sets it); GC CPU fraction at timeout: %.1f%%, %d collections\n",
+		cfg.Timeout, gcFraction*100, collections)
 }
