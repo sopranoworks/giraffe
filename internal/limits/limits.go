@@ -27,7 +27,26 @@ type Config struct {
 	HeapLimit     uint64        // bytes, GOMEMLIMIT — the meaningful heap ceiling
 	OpenFiles     uint64        // count, RLIMIT_NOFILE
 	Timeout       time.Duration // wall-clock budget for the invocation
+	BuildTimeout  time.Duration // wall-clock budget of one that only builds the index (ForBuild)
 }
+
+// ForBuild is c for an invocation whose whole work is building or
+// refreshing the index: its Timeout is c.BuildTimeout.
+func (c Config) ForBuild() Config {
+	c.Timeout = c.BuildTimeout
+	return c
+}
+
+// The wall-clock ceilings. defaultTimeout is for a search, which
+// someone is waiting on. defaultBuildTimeout is for `giraffe prepare`,
+// the one command that only builds or refreshes the index, run by hand
+// or detached by map: a first build grows with the repository and with
+// the disk it is on, and can take minutes, so the ceiling is there to
+// end a build that will never finish, not to bound one that is working.
+const (
+	defaultTimeout      = 30 * time.Second
+	defaultBuildTimeout = 10 * time.Minute
+)
 
 // Default returns the ceilings used when no override is set.
 //
@@ -77,8 +96,7 @@ type Config struct {
 //
 // The build now streams
 // into bounded transactions (index.commitBatch). The
-// ceiling stays: the build fits under it with room, and the timeout
-// covers the build the same as a search.
+// ceiling stays: the build fits under it with room.
 const defaultHeapLimit = 384 << 20 // 384 MiB
 
 // HeapLimit (GOMEMLIMIT) is chosen separately — see defaultHeapLimit's
@@ -88,7 +106,8 @@ func Default() Config {
 		VirtualMemory: 4 << 30, // 4 GiB
 		HeapLimit:     defaultHeapLimit,
 		OpenFiles:     64,
-		Timeout:       30 * time.Second,
+		Timeout:       defaultTimeout,
+		BuildTimeout:  defaultBuildTimeout,
 	}
 }
 
@@ -123,7 +142,7 @@ func FromEnv() (Config, error) {
 		if err != nil {
 			return Config{}, fmt.Errorf("GIRAFFE_LIMIT_TIMEOUT: %w", err)
 		}
-		cfg.Timeout = d
+		cfg.Timeout, cfg.BuildTimeout = d, d
 	}
 	return cfg, nil
 }

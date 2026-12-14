@@ -171,3 +171,23 @@ func TestEnforce_HeapLimitIsSoft_ExceedingItDoesNotFailTheCommand(t *testing.T) 
 		t.Fatalf("expected the subprocess to complete normally, got: %s", out)
 	}
 }
+
+// A build of the index gets a longer ceiling than a search, and
+// GIRAFFE_LIMIT_TIMEOUT overrides both.
+func TestForBuild_HasItsOwnTimeout(t *testing.T) {
+	t.Setenv("GIRAFFE_LIMIT_TIMEOUT", "")
+	cfg, err := FromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Timeout != 30*time.Second || cfg.ForBuild().Timeout != 10*time.Minute {
+		t.Fatalf("search %s, build %s; want 30s and 10m0s", cfg.Timeout, cfg.ForBuild().Timeout)
+	}
+	t.Setenv("GIRAFFE_LIMIT_TIMEOUT", "7s")
+	if cfg, err = FromEnv(); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Timeout != 7*time.Second || cfg.ForBuild().Timeout != 7*time.Second {
+		t.Fatalf("search %s, build %s; want the override for both", cfg.Timeout, cfg.ForBuild().Timeout)
+	}
+}

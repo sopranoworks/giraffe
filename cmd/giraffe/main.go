@@ -56,6 +56,9 @@ func main() {
 		fmt.Fprintln(stderr, "giraffe:", err)
 		finish(failCode())
 	}
+	if usagelog.Command(args) == "prepare" {
+		cfg = cfg.ForBuild()
+	}
 	// The resource wrapper runs before anything else: a failure from
 	// here on is the command dying, never the host.
 	ctx, cancel, err := limits.Enforce(context.Background(), cfg)
