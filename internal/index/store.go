@@ -50,7 +50,7 @@ const storeFilename = "store.bolt"
 // A change in what an encoded field means is a change of shape too: an
 // index that decoded fine but held ranges computed the old way would
 // keep them for every file that has not changed since.
-const schemaVersion = "19" // 3: EndLine joined the entry encoding; 4: Line starts at the doc comment; 5: DocText joined it; 6: Test joined it; 7: the calls and callers buckets; 8: Call.Text and Call.In; 9: callers keyed by name and path; 10: Call.Use; 12: uses kept only under constants and variables, its own store beside 10 and 11; 13: a nested project is named by its path; 14: Owner, Signature, Params and Extends; 15: Typed and Body; 16: Go and TypeScript fill Signature, Params and (TypeScript) Extends; 17: a TypeScript string literal one token of a signature; 18: TypeScript type-literal members separated by ";", a separator before a closing bracket dropped; 19: Call.Self
+const schemaVersion = "20" // 3: EndLine joined the entry encoding; 4: Line starts at the doc comment; 5: DocText joined it; 6: Test joined it; 7: the calls and callers buckets; 8: Call.Text and Call.In; 9: callers keyed by name and path; 10: Call.Use; 12: uses kept only under constants and variables, its own store beside 10 and 11; 13: a nested project is named by its path; 14: Owner, Signature, Params and Extends; 15: Typed and Body; 16: Go and TypeScript fill Signature, Params and (TypeScript) Extends; 17: a TypeScript string literal one token of a signature; 18: TypeScript type-literal members separated by ";", a separator before a closing bracket dropped; 19: Call.Self; 20: Role and OwnerIsPackage
 
 var (
 	bucketMeta         = []byte("meta")
@@ -1370,14 +1370,16 @@ func encodeEntry(e entry.Entry) []byte {
 		sanitize(strings.Join(e.Extends, "\x1f")),
 		sanitize(e.Typed),
 		sanitize(e.Body),
+		sanitize(e.Role),
+		encodeBool(e.OwnerIsPackage),
 	}
 	return []byte(strings.Join(fields, "\t"))
 }
 
 func decodeEntry(v []byte) (entry.Entry, error) {
 	fields := strings.Split(string(v), "\t")
-	if len(fields) != 23 {
-		return entry.Entry{}, fmt.Errorf("expected 23 tab-separated fields, got %d", len(fields))
+	if len(fields) != 25 {
+		return entry.Entry{}, fmt.Errorf("expected 25 tab-separated fields, got %d", len(fields))
 	}
 	size, err1 := strconv.ParseInt(fields[10], 10, 64)
 	declCount, err2 := strconv.Atoi(fields[11])
@@ -1387,29 +1389,31 @@ func decodeEntry(v []byte) (entry.Entry, error) {
 		return entry.Entry{}, fmt.Errorf("malformed Size/DeclCount/Line/EndLine fields: %q", v)
 	}
 	return entry.Entry{
-		Path:      fields[0],
-		Kind:      fields[1],
-		Name:      fields[2],
-		Project:   fields[3],
-		Scope:     fields[4],
-		Exported:  fields[5] == "1",
-		Position:  decodePosition(fields[6]),
-		Doc:       fields[7],
-		Lang:      fields[8],
-		Ext:       fields[9],
-		Size:      size,
-		DeclCount: declCount,
-		Line:      line,
-		LineText:  fields[13],
-		EndLine:   endLine,
-		DocText:   strings.ReplaceAll(fields[15], "\x1f", "\n"),
-		Test:      fields[16] == "1",
-		Owner:     fields[17],
-		Signature: fields[18],
-		Params:    fields[19],
-		Extends:   splitNonEmpty(fields[20], "\x1f"),
-		Typed:     fields[21],
-		Body:      fields[22],
+		Path:           fields[0],
+		Kind:           fields[1],
+		Name:           fields[2],
+		Project:        fields[3],
+		Scope:          fields[4],
+		Exported:       fields[5] == "1",
+		Position:       decodePosition(fields[6]),
+		Doc:            fields[7],
+		Lang:           fields[8],
+		Ext:            fields[9],
+		Size:           size,
+		DeclCount:      declCount,
+		Line:           line,
+		LineText:       fields[13],
+		EndLine:        endLine,
+		DocText:        strings.ReplaceAll(fields[15], "\x1f", "\n"),
+		Test:           fields[16] == "1",
+		Owner:          fields[17],
+		Signature:      fields[18],
+		Params:         fields[19],
+		Extends:        splitNonEmpty(fields[20], "\x1f"),
+		Typed:          fields[21],
+		Body:           fields[22],
+		Role:           fields[23],
+		OwnerIsPackage: fields[24] == "1",
 	}, nil
 }
 

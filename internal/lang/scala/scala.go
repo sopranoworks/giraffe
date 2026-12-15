@@ -76,6 +76,9 @@ func extract(p, project string, content []byte) ([]entry.Entry, []entry.Call) {
 	file := entry.FileEntry(p, project, langName)
 	file.Test = w.test
 	w.sites(root, false)
+	for i := range w.out {
+		w.out[i].Role = roleOf(w.out[i].Kind)
+	}
 	return append([]entry.Entry{file}, w.out...), w.callSites()
 }
 
@@ -272,6 +275,7 @@ func (w *walker) add(decl, outer, docAt, name *sitter.Node, kind string, own *ow
 	if own != nil {
 		e.Position = append(e.Position, entry.Position{Name: own.kind, Value: own.path[len(own.path)-1]})
 		e.Owner = strings.Join(own.path, ".")
+		e.OwnerIsPackage = own.kind == "package object"
 		in = e.Owner + "." + nm
 	}
 	w.spans = append(w.spans, span{in, e.Line, e.EndLine})
@@ -811,4 +815,17 @@ func handles(p string) bool {
 		}
 	}
 	return false
+}
+
+// roleOf is the role of a declaration of kind: a type alias is not
+// called, an object is called but not constructed, everything else
+// (a val may hold a function) is reached by a call.
+func roleOf(kind string) string {
+	switch kind {
+	case "type":
+		return entry.RoleType
+	case "object":
+		return entry.RoleSingleton
+	}
+	return entry.RoleCall
 }

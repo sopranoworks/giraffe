@@ -298,7 +298,7 @@ func declColumns(fact string, e entry.Entry) []string {
 	if fact == factFile {
 		size, decls = strconv.FormatInt(e.Size, 10), num(e.DeclCount)
 	}
-	return []string{fact, e.Path, num(e.Line), num(e.EndLine), e.Lang, e.Kind, clean(owner(e)), clean(e.Name),
+	return []string{fact, e.Path, num(e.Line), num(e.EndLine), e.Lang, e.Kind, clean(e.OwnerPath()), clean(e.Name),
 		clean(e.Scope), flag(e.Exported), clean(e.Params), clean(e.Signature), "", flag(e.Test), clean(e.Project),
 		clean(positions(e.Position)), size, decls, clean(e.LineText), clean(e.DocText), "", e.Typed, e.Body, ""}
 }
@@ -307,24 +307,11 @@ func declColumns(fact string, e entry.Entry) []string {
 // declared at where when giraffe knows it.
 func implColumns(e entry.Entry, parent, where string) []string {
 	self := e.Name
-	if o := owner(e); o != "" && e.Kind != entry.KindFile {
+	if o := e.OwnerPath(); o != "" {
 		self = o + "." + e.Name
 	}
 	return []string{factImpl, e.Path, num(e.Line), num(e.EndLine), e.Lang, e.Kind, clean(self), clean(parent),
 		"", "", "", "", clean(where), flag(e.Test), clean(e.Project), "", "", "", "", "", "", "", "", ""}
-}
-
-// owner is the path of types e is declared in: Owner when the language
-// module sets it, else the name its second position pair carries (a Go
-// method's receiver, a TypeScript class).
-func owner(e entry.Entry) string {
-	if e.Owner != "" {
-		return e.Owner
-	}
-	if len(e.Position) > 1 {
-		return e.Position[1].Value
-	}
-	return ""
 }
 
 // implementation is a Go type whose methods include every method of a

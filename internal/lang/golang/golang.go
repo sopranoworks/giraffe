@@ -229,6 +229,7 @@ func Extract(f scanner.File, project string, assignments map[string]string) (ent
 		decls[i].Ext = "go"
 		decls[i].Lang = langName
 		decls[i].Test = test
+		decls[i].Role = roleOf(decls[i].Kind)
 	}
 	return decls, callSites(f.Path, file, fset, test, lines), true, err
 }
@@ -912,4 +913,19 @@ func bodyHash(fset *token.FileSet, content []byte, nodes ...ast.Node) string {
 		toks = append(toks, ",")
 	}
 	return entry.BodyHash(toks)
+}
+
+// roleOf is the role of a declaration of kind: a constant or a variable
+// is a value, a field is data reached through a selector, a type is
+// not called.
+func roleOf(kind string) string {
+	switch kind {
+	case "const", "var":
+		return entry.RoleValue
+	case "field":
+		return entry.RoleData
+	case "type":
+		return entry.RoleType
+	}
+	return entry.RoleCall
 }

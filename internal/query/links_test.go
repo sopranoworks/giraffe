@@ -7,9 +7,13 @@ import (
 )
 
 func member(name, kind, path, owner string) entry.Entry {
-	return entry.Entry{Name: name, Kind: kind, Path: path, Position: []entry.Position{
+	e := entry.Entry{Name: name, Kind: kind, Path: path, Position: []entry.Position{
 		{Name: "module", Value: path}, {Name: "receiver", Value: owner},
 	}}
+	if kind == "field" {
+		e.Role = entry.RoleData
+	}
+	return e
 }
 
 // TestReaches: a site is linked to a declaration only when what the
@@ -66,13 +70,13 @@ func TestReaches(t *testing.T) {
 		// K: the kind must fit.
 		{"K bare call and a method", []entry.Entry{member("Hatch", "method", "p/c.go", "Nest"), top("Hatch", "p/s.go")},
 			entry.Call{Path: "p/c.go"}, []bool{false, true}},
-		{"K bare call and a property", []entry.Entry{{Name: "label", Kind: "property", Path: "src/a.ts", Position: []entry.Position{{Name: "module", Value: "src/a.ts"}, {Name: "interface", Value: "Tag"}}}},
+		{"K bare call and a property", []entry.Entry{{Name: "label", Kind: "property", Role: entry.RoleData, Path: "src/a.ts", Position: []entry.Position{{Name: "module", Value: "src/a.ts"}, {Name: "interface", Value: "Tag"}}}},
 			entry.Call{Path: "src/b.ts"}, []bool{false}},
 		{"K a field beside a method of its name", []entry.Entry{member("Relay", "field", "m/m.go", "Parcel"), member("Relay", "method", "m/m.go", "Depot")},
 			entry.Call{Path: "m/m_test.go", Via: "Parcel"}, []bool{false, false}},
 		{"K a lone field takes a qualified call", []entry.Entry{member("latch", "field", "m/m.go", "Parcel")},
 			entry.Call{Path: "m/m_test.go", Via: "Parcel"}, []bool{true}},
-		{"K new goes to the class", []entry.Entry{{Name: "Crate", Kind: "object", Path: "w/w.scala"}, {Name: "Crate", Kind: "class", Path: "w/w.scala"}},
+		{"K new goes to the class", []entry.Entry{{Name: "Crate", Kind: "object", Role: entry.RoleSingleton, Path: "w/w.scala"}, {Name: "Crate", Kind: "class", Path: "w/w.scala"}},
 			entry.Call{Path: "w/w.scala", Text: "Wrap(new Crate(x))"}, []bool{false, true}},
 	}
 	for _, tt := range tests {

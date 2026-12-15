@@ -428,11 +428,12 @@ func nameTier(e entry.Entry, lowerWord string) (int, bool) {
 	switch {
 	case strings.EqualFold(e.Name, lowerWord) && !member:
 		return 0, true
-	case strings.EqualFold(e.Name, lowerWord) && member:
-		// A member named exactly the word before any name that merely
-		// contains it.
-		return 1, true
 	case ContainsWord(e.Name, lowerWord) && !member:
+		// A top-level name holding the word before a member named
+		// exactly it: a type that says what it is for outranks a
+		// field or a value that happens to share the word.
+		return 1, true
+	case strings.EqualFold(e.Name, lowerWord) && member:
 		return 2, true
 	case ContainsWord(e.Name, lowerWord) && member:
 		return 3, true
@@ -463,10 +464,10 @@ func DocOf(e entry.Entry) string {
 	return e.Doc
 }
 
-// isMember reports whether e is a method or field rather than a
-// top-level declaration or a file.
+// isMember reports whether e is declared in a type, as its language
+// module records (entry.Member), rather than at the top level or a file.
 func isMember(e entry.Entry) bool {
-	return e.Kind == "method" || e.Kind == "field"
+	return e.Member()
 }
 
 // declFileRank orders a declaration above a file entry within the same
@@ -969,7 +970,7 @@ func WithCallers(e entry.Entry, src Entries) entry.Entry {
 		return e
 	}
 	sites := src.Callers(e.Name)
-	if !holdsValue(e.Kind) {
+	if !holdsValue(e) {
 		sites = callsOnly(sites)
 	}
 	e.Callers, e.CallersElsewhere = attributeCallers(e, sites, declared(src, e.Name))
@@ -989,8 +990,9 @@ func References(e entry.Entry, src Entries) []entry.Call {
 	return own
 }
 
-// holdsValue reports whether a declaration of kind k names a value that
-// a site refers to without calling it: a constant or a variable.
+// holdsValue reports whether e names a value that
+// a site refers to without calling it: a constant or a variable
+// (entry.RoleValue).
 // Such a declaration's sites are its uses — where the
 // value is checked, read or set — and a function's are its calls. A
 // field's, a method's and a type's uses are not listed: a field is
@@ -998,8 +1000,8 @@ func References(e entry.Entry, src Entries) []entry.Call {
 // where the type lives, not what the name means,
 // while a constant's uses are the places its value decides
 // something, which is what a reader who found the constant looks for.
-func holdsValue(kind string) bool {
-	return kind == "const" || kind == "var"
+func holdsValue(e entry.Entry) bool {
+	return e.Role == entry.RoleValue
 }
 
 // callsOnly is the sites among calls that are calls, in their order.
@@ -1088,17 +1090,14 @@ func calleesOf(e entry.Entry, src Entries) ([]entry.Callee, int) {
 }
 
 // callable reports whether d is a declaration a body calls into: not a
-// type, a constant, a variable or a field — in TypeScript's words also
-// not a let, a property, an enum or its member, an interface, a
-// namespace or a module, which a property use reached
-// through call syntax resolves to as readily as Go's selector does.
+// type, a constant, a variable or a member that holds a value, which a
+// property use reached through call syntax resolves to as readily as
+// Go's selector does.
 func callable(d entry.Entry) bool {
-	switch d.Kind {
-	case "type", "const", "var", "field", entry.KindFile,
-		"let", "property", "member", "enum", "interface", "namespace", "module":
+	if d.Kind == entry.KindFile {
 		return false
 	}
-	return true
+	return d.Role == entry.RoleCall || d.Role == entry.RoleSingleton
 }
 
 // declarationOf is the declaration the call site c reaches, and whether
@@ -1151,7 +1150,7 @@ func declared(src Entries, name string) []entry.Entry {
 //     nothing else; else to the name's only declaration; else to the
 //     only one declared in the site's own directory.
 func reaches(d entry.Entry, c entry.Call, found []entry.Entry) bool {
-	if !fits(d, c) || (d.Kind == "field" && !c.Use && fieldGivesWay(found)) {
+	if !fits(d, c) || (d.Role == entry.RoleData && !c.Use && fieldGivesWay(found)) {
 		return false
 	}
 	if c.Via != "" {
@@ -1191,7 +1190,7 @@ func reaches(d entry.Entry, c entry.Call, found []entry.Entry) bool {
 // no call.
 func fieldGivesWay(found []entry.Entry) bool {
 	for _, p := range found {
-		if p.Kind != "field" {
+		if p.Role != entry.RoleData {
 			return true
 		}
 	}
@@ -1205,7 +1204,7 @@ func fieldGivesWay(found []entry.Entry) bool {
 // same name.
 func fits(d entry.Entry, c entry.Call) bool {
 	if c.Via == "" {
-		if !c.Use && (d.Kind == "field" || d.Kind == "property") {
+		if !c.Use && d.Role == entry.RoleData {
 			return false
 		}
 		for _, p := range d.Position {
@@ -1214,7 +1213,7 @@ func fits(d entry.Entry, c entry.Call) bool {
 			}
 		}
 	}
-	return d.Kind != "object" || !strings.Contains(c.Text, "new "+d.Name)
+	return d.Role != entry.RoleSingleton || !strings.Contains(c.Text, "new "+d.Name)
 }
 
 // ownerOf is the type the site's enclosing declaration (Call.In,
@@ -1311,16 +1310,11 @@ func Reaching(e entry.Entry, src Entries, declarations int) map[string]bool {
 		return out
 	}
 	sites := src.Callers(e.Name)
-	if !holdsValue(e.Kind) {
+	if !holdsValue(e) {
 		sites = callsOnly(sites)
 	}
 	dir := path.Dir(e.Path)
-	member := false
-	for i, p := range e.Position {
-		if (p.Name == "receiver" || i == 1) && p.Value != "" {
-			member = true
-		}
-	}
+	member := e.OwnerPath() != "" // a package qualifies a call as a type does
 	for _, c := range sites {
 		if c.Test || c.Path == e.Path || out[c.Path] {
 			continue

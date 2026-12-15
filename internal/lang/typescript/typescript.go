@@ -100,6 +100,9 @@ func extract(t *tree, p, project string, record func(*tree, int32, []int32)) ([]
 	file := entry.FileEntry(p, project, langName)
 	file.Test = test
 	w.run()
+	for i := range w.out {
+		w.out[i].Role = roleOf(w.out[i].Kind)
+	}
 	entries := append([]entry.Entry{file}, w.out...)
 	return entries, w.callSites()
 }
@@ -127,4 +130,20 @@ func handles(p string) bool {
 		}
 	}
 	return false
+}
+
+// roleOf is the role of a declaration of kind: a const, a let or a var
+// is a value, a property and an enum's member are data reached through a
+// qualifier, and a type alias, an enum, an interface, a namespace and a
+// module are not called.
+func roleOf(kind string) string {
+	switch kind {
+	case "const", "let", "var":
+		return entry.RoleValue
+	case "property", "member":
+		return entry.RoleData
+	case "type", "enum", "interface", "namespace", "module":
+		return entry.RoleType
+	}
+	return entry.RoleCall
 }

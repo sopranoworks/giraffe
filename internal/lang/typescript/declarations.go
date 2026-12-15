@@ -378,6 +378,7 @@ func (w *walker) declareAt(outer, n, name int32, kind string, own *owner, export
 	if own != nil {
 		exp = exp && own.exported
 		e.Position = append(append([]entry.Position(nil), w.base...), own.pos)
+		e.OwnerIsPackage = own.pos.Name == "namespace"
 	} else {
 		e.Position = w.base
 	}

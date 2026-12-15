@@ -472,3 +472,17 @@ func TestEncodeEntry_SignatureRoundTrips(t *testing.T) {
 		t.Errorf("no parents decodes as nil, got %q", got.Extends)
 	}
 }
+
+// Role round-trips.
+func TestEncodeEntry_RoleRoundTrips(t *testing.T) {
+	for _, role := range []string{entry.RoleCall, entry.RoleValue, entry.RoleData, entry.RoleType, entry.RoleSingleton} {
+		got, err := decodeEntry(encodeEntry(entry.Entry{Name: "widget", Kind: "val", Role: role}))
+		if err != nil || got.Role != role {
+			t.Errorf("role %q: got %q, err %v", role, got.Role, err)
+		}
+	}
+	got, err := decodeEntry(encodeEntry(entry.Entry{Name: "widget", Kind: "def", Owner: "widgets", OwnerIsPackage: true}))
+	if err != nil || !got.OwnerIsPackage || got.Member() {
+		t.Errorf("a package owner: got %+v, err %v", got, err)
+	}
+}

@@ -433,7 +433,7 @@ func (q *lspQuery) handle(method string, raw json.RawMessage) (any, *lspErr) {
 	case "textDocument/prepareCallHierarchy":
 		var items []callHierarchyItem
 		for _, d := range decls {
-			if callableKind(d.Kind) {
+			if d.Role == entry.RoleCall && d.Kind != entry.KindFile {
 				items = append(items, q.item(d))
 			}
 		}

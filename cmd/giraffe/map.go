@@ -172,7 +172,7 @@ func rankForMap(src query.Entries, reach map[string]index.Reach, budget int) ([]
 	members := map[string][]entry.Entry{} // a type's members, by ownerKey
 	for e := range src.All() {
 		projects[e.Project]++
-		if e.Kind == entry.KindFile || e.Test || fieldLike(e.Kind) {
+		if e.Kind == entry.KindFile || e.Test || fieldLike(e) {
 			continue
 		}
 		named[e.Name]++
@@ -298,12 +298,12 @@ const maxMapPerDir = 5
 // called ones.
 const maxMapMembers = 4
 
-// fieldLike reports whether a kind is a member that holds a value
+// fieldLike reports whether e is a member that holds a value
 // rather than one that is called — Go's field, TypeScript's property,
 // an enum's member: only calls and the uses of constants and variables
 // are indexed, so nothing says who reaches one.
-func fieldLike(kind string) bool {
-	return kind == "field" || kind == "property" || kind == "member"
+func fieldLike(e entry.Entry) bool {
+	return e.Role == entry.RoleData
 }
 
 // ownerKey is a member's type, as directory and name: Go's receiver, or
@@ -336,7 +336,7 @@ const maxMapProjects = 8
 // variable, calling or using it.
 func reachFiles(e entry.Entry, reach map[string]index.Reach) int {
 	r := reach[e.Name]
-	if e.Kind == "const" || e.Kind == "var" {
+	if e.Role == entry.RoleValue {
 		return r.Sites
 	}
 	return r.Calls

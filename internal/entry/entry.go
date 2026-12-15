@@ -76,6 +76,12 @@ type Entry struct {
 	// top-level declaration and for a module that does not set it,
 	// whose owner, when it has one, is its second Position pair.
 	Owner string
+	// OwnerIsPackage reports that the owner of a declaration is a
+	// package, not a type (a TypeScript namespace or module, a Scala
+	// package object): the declaration is then one of that package's
+	// top-level names, though Owner and the Position pair still say
+	// where it is written. false for a module that does not set it.
+	OwnerIsPackage bool
 	// Signature is the declaration up to its body — modifiers, name,
 	// type and value parameters, result type, extends clause — with
 	// comments and annotations dropped and whitespace normalised,
@@ -103,6 +109,12 @@ type Entry struct {
 	// two revisions of a declaration hash alike when only its layout or
 	// comments changed; "" when it has none.
 	Body string
+
+	// Role is what a site that names the declaration does to it, in
+	// words every language shares (the Role constants): the language
+	// module sets it from its own kinds, and no common code reads the
+	// kind's words to tell. "" is RoleCall.
+	Role string
 
 	// Size is the file's byte size on disk, and DeclCount the number of
 	// declarations extracted from it (0 when no language module found
@@ -267,6 +279,55 @@ type Callee struct {
 func (c Call) Place() string {
 	return c.Path + ":" + strconv.Itoa(c.Line)
 }
+
+// What a site naming a declaration does to it.
+const (
+	// RoleCall: a call reaches it (a function, a method, a class that
+	// `new` constructs, a value that holds a function). The unset value.
+	RoleCall = ""
+	// RoleValue: a constant or a variable, whose uses
+	// as well as its calls are its sites.
+	RoleValue = "value"
+	// RoleData: a member that holds a value and is reached only through
+	// a qualifier (a Go field, a TypeScript property, an enum's member).
+	RoleData = "data"
+	// RoleType: a type, an interface, an enum, a namespace or a module,
+	// which no call reaches.
+	RoleType = "type"
+	// RoleSingleton: a single object that is called but is not
+	// constructed (Scala's object).
+	RoleSingleton = "singleton"
+)
+
+// OwnerPath is what e is declared in, whether a type or a package:
+// Owner when the language module sets it, else the value of its second
+// Position pair (a Go method's receiver, a TypeScript class or
+// namespace); "" for a top-level declaration and for a file.
+func (e Entry) OwnerPath() string {
+	if e.Kind == KindFile {
+		return ""
+	}
+	if e.Owner != "" {
+		return e.Owner
+	}
+	if len(e.Position) > 1 {
+		return e.Position[1].Value
+	}
+	return ""
+}
+
+// OwnerType is the type e is declared in: OwnerPath, except "" when the
+// owner is a package (OwnerIsPackage).
+func (e Entry) OwnerType() string {
+	if e.OwnerIsPackage {
+		return ""
+	}
+	return e.OwnerPath()
+}
+
+// Member reports whether the language module records a type that e is
+// declared in.
+func (e Entry) Member() bool { return e.OwnerType() != "" }
 
 // LineRange is the one value the line attribute carries — printed on a
 // result line as line:<LineRange>, and what --query line:<value>

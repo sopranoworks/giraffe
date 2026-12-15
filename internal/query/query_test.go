@@ -646,9 +646,9 @@ func TestSearch_DeclarationRanksAboveFileEntry(t *testing.T) {
 // once a tier held more than it.
 func TestSearch_TopLevelRanksAboveMemberInSameTier(t *testing.T) {
 	entries := []entry.Entry{
-		{Name: "Station", Kind: "field", Path: "config.go", Exported: true},
-		{Name: "station", Kind: "field", Path: "watcher.go", Exported: false},
-		{Name: "Station", Kind: "method", Path: "station.go", Exported: true},
+		{Name: "Station", Kind: "field", Owner: "Config", Path: "config.go", Exported: true},
+		{Name: "station", Kind: "field", Owner: "Watcher", Path: "watcher.go", Exported: false},
+		{Name: "Station", Kind: "method", Owner: "Config", Path: "station.go", Exported: true},
 		{Name: "Station", Kind: "type", Path: "station.go", Exported: true},
 	}
 	got := Search(Slice(entries), "Station", nil)
@@ -1148,12 +1148,12 @@ func TestSearch_LargerDeclarationFirst(t *testing.T) {
 // same name gets the calls alone, and the use is not counted elsewhere.
 func TestWithCallers_UsesOnlyUnderConstantsAndVariables(t *testing.T) {
 	sites := []entry.Call{{Path: "pkg/a/a.go", Line: 1, Via: "a", Use: true}, {Path: "pkg/a/a.go", Line: 2, Via: "a"}}
-	src := Slice([]entry.Entry{{Name: "Limit", Kind: "field", Path: "pkg/a/a.go", Callers: sites}})
-	if got := WithCallers(entry.Entry{Name: "Limit", Kind: "field", Path: "pkg/a/a.go"}, src); len(got.Callers) != 1 || got.Callers[0].Use || got.CallersElsewhere != 0 {
+	src := Slice([]entry.Entry{{Name: "Limit", Kind: "field", Role: entry.RoleData, Path: "pkg/a/a.go", Callers: sites}})
+	if got := WithCallers(entry.Entry{Name: "Limit", Kind: "field", Role: entry.RoleData, Path: "pkg/a/a.go"}, src); len(got.Callers) != 1 || got.Callers[0].Use || got.CallersElsewhere != 0 {
 		t.Errorf("field: got callers %+v elsewhere %d, want the call alone", got.Callers, got.CallersElsewhere)
 	}
 	for _, kind := range []string{"const", "var"} {
-		if got := WithCallers(entry.Entry{Name: "Limit", Kind: kind, Path: "pkg/a/a.go"}, src); len(got.Callers) != 2 {
+		if got := WithCallers(entry.Entry{Name: "Limit", Kind: kind, Role: entry.RoleValue, Path: "pkg/a/a.go"}, src); len(got.Callers) != 2 {
 			t.Errorf("%s: got callers %+v, want the use and the call", kind, got.Callers)
 		}
 	}
@@ -1278,5 +1278,68 @@ func TestReaching(t *testing.T) {
 	got = Reaching(inject, Slice([]entry.Entry{inject}), 2)
 	if len(got) != 1 || !got["a/a.go"] {
 		t.Errorf("declared twice: %v, want a/a.go only (an unqualified site elsewhere is the other's)", got)
+	}
+}
+
+// A type whose name holds the word comes before a member named exactly
+// the word, whatever the language calls the member, and a member named
+// exactly the word comes before one whose name merely holds it.
+func TestSearch_TopLevelHoldingWordBeforeMemberExact(t *testing.T) {
+	entries := []entry.Entry{
+		{Name: "widget", Kind: "val", Owner: "Gadget", Path: "g/Gadget.scala"},
+		{Name: "widget", Kind: "def", Owner: "Box", Path: "g/Box.scala"},
+		{Name: "widgetCount", Kind: "val", Owner: "Gadget", Path: "g/Gadget.scala"},
+		{Name: "WidgetRegistry", Kind: "class", Path: "g/WidgetRegistry.scala"},
+		{Name: "WidgetPool", Kind: "class", Path: "g/WidgetPool.scala"},
+		{Name: "Widget", Kind: "class", Path: "g/Widget.scala"},
+	}
+	var got []string
+	for _, e := range Search(Slice(entries), "Widget", nil) {
+		got = append(got, e.Name+" "+e.Kind)
+	}
+	want := []string{"Widget class", "WidgetPool class", "WidgetRegistry class", "widget def", "widget val", "widgetCount val"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+// What a module records decides the questions the common code asks of a
+// declaration, not the word its language uses for the kind.
+func TestRoleDecides(t *testing.T) {
+	val := entry.Entry{Name: "widget", Kind: "val", Owner: "Gadget", Role: entry.RoleCall}
+	if holdsValue(val) || !callable(val) {
+		t.Errorf("a val the module gives the call role: holdsValue %v, callable %v", holdsValue(val), callable(val))
+	}
+	c := entry.Entry{Name: "widget", Kind: "const", Role: entry.RoleValue}
+	if !holdsValue(c) || callable(c) {
+		t.Errorf("a value: holdsValue %v, callable %v", holdsValue(c), callable(c))
+	}
+	for _, role := range []string{entry.RoleData, entry.RoleType} {
+		if callable(entry.Entry{Name: "widget", Kind: "x", Role: role}) {
+			t.Errorf("role %q is not called", role)
+		}
+	}
+	if !callable(entry.Entry{Name: "Widget", Kind: "object", Role: entry.RoleSingleton}) {
+		t.Error("a singleton is called")
+	}
+}
+
+// A function in a namespace named exactly the word is a top-level name
+// of its package: it ranks with the top-level names, before a type's
+// member of the same name.
+func TestSearch_NamespaceFunctionIsTopLevel(t *testing.T) {
+	ns := []entry.Position{{Name: "module", Value: "g"}, {Name: "namespace", Value: "Gadgets"}}
+	entries := []entry.Entry{
+		{Name: "widget", Kind: "method", Path: "g/a.ts", Position: []entry.Position{{Name: "module", Value: "g"}, {Name: "class", Value: "Box"}}},
+		{Name: "widgetPool", Kind: "function", Path: "g/b.ts", Position: ns, OwnerIsPackage: true},
+		{Name: "widget", Kind: "function", Path: "g/c.ts", Position: ns, OwnerIsPackage: true},
+	}
+	var got []string
+	for _, e := range Search(Slice(entries), "widget", nil) {
+		got = append(got, e.Name+" "+e.Kind)
+	}
+	want := []string{"widget function", "widgetPool function", "widget method"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("got %v, want %v", got, want)
 	}
 }
