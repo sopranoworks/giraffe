@@ -21,6 +21,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io/fs"
 	"iter"
 	"os"
 	"path/filepath"
@@ -100,8 +101,9 @@ type Store struct {
 // read: the file does not exist, is not a valid bbolt file, was
 // written by a different schema version, or was left without its
 // complete mark by a write that never finished (keyComplete). err is
-// errStoreBusy when another process holds the file, which says nothing
-// about what is in it.
+// errStoreBusy when another process holds the file, and otherwise why
+// it could not be opened; neither says anything about what is in it,
+// and no build may follow from them.
 //
 // readOnly=true, the only way a search opens it, changes nothing
 // whatever it finds. readOnly=false, for the holder of the writer lock,
@@ -112,14 +114,23 @@ func openStore(root string, readOnly bool) (s *Store, ok bool, err error) {
 
 	var db *bolt.DB
 	if readOnly {
-		if _, statErr := os.Stat(path); statErr != nil {
+		info, statErr := os.Stat(path)
+		// An empty file is one bbolt has yet to lay out, which it
+		// cannot do through a read-only open.
+		if errors.Is(statErr, fs.ErrNotExist) || (statErr == nil && info.Size() == 0) {
 			return nil, false, nil
+		}
+		if statErr != nil {
+			return nil, false, statErr
 		}
 		db, err = bolt.Open(path, 0o644, &bolt.Options{ReadOnly: true, Timeout: time.Second})
 		if errors.Is(err, bolterrors.ErrTimeout) {
 			return nil, false, errStoreBusy
 		}
 		if err != nil {
+			if ok, why := unusable(path, err); !ok {
+				return nil, false, fmt.Errorf("open the index store %s: %w", path, why)
+			}
 			return nil, false, nil
 		}
 	} else {

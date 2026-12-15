@@ -30,6 +30,9 @@ func helperMain() {
 		}
 		mapBound = d
 	}
+	if os.Getenv(noDescriptorsEnv) != "" {
+		holdDescriptors()
+	}
 	main()
 	os.Exit(0)
 }

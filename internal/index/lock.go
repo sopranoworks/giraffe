@@ -12,8 +12,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -102,12 +104,43 @@ func lockStore(ctx context.Context, root string) (*writerLock, error) {
 	}
 }
 
+// metaSpan covers the two pages at the head of a store that say what it
+// is, at any page size in use.
+const metaSpan = 128 << 10
+
+// unusable reports whether err, from opening the store file at path,
+// says that what is in the file is not a store: the one thing that
+// justifies discarding it. Anything else — no file descriptor, no
+// memory to map it, permission, I/O — says nothing about the file and
+// is returned. So is a failure to read the file here: bbolt calls a
+// page it could not read invalid too.
+func unusable(path string, err error) (bool, error) {
+	switch {
+	case errors.Is(err, bolterrors.ErrInvalid),
+		errors.Is(err, bolterrors.ErrVersionMismatch),
+		errors.Is(err, bolterrors.ErrChecksum),
+		// A file cut off inside its first two pages; bbolt has no
+		// value for this one.
+		strings.HasPrefix(err.Error(), "file size too small "):
+	default:
+		return false, err
+	}
+	f, openErr := os.Open(path)
+	if openErr != nil {
+		return false, openErr
+	}
+	defer f.Close()
+	if _, readErr := io.CopyN(io.Discard, f, metaSpan); readErr != nil && !errors.Is(readErr, io.EOF) {
+		return false, readErr
+	}
+	return true, nil
+}
+
 // openWriting opens the store file at path for writing, creating it if
 // it is not there, and waits until ctx ends for whoever has it open. A
-// file that is held is left alone. One that cannot be opened for any
-// other reason is not a usable store — not a database, or one too
-// large to map — and is discarded; the caller holds the writer lock,
-// so no other build is writing it.
+// file whose content is not a store (unusable) is discarded; the caller
+// holds the writer lock, so no other build is writing it. A file that
+// is held, or cannot be opened for any other reason, is left alone.
 func openWriting(ctx context.Context, path string) (*bolt.DB, error) {
 	discarded := false
 	for {
@@ -122,6 +155,9 @@ func openWriting(ctx context.Context, path string) (*bolt.DB, error) {
 		case discarded:
 			return nil, err
 		default:
+			if ok, why := unusable(path, err); !ok {
+				return nil, why
+			}
 			discarded = true
 			_ = os.Remove(path)
 		}
