@@ -992,11 +992,11 @@ func TestSearch_CodeBeforeTestsWithinATier(t *testing.T) {
 	}
 }
 
-// TestAttributeCallers: when the index declares a name
-// more than once, a result shows only the sites that are its own — a
-// qualifier naming one of its position values, a qualifier equal to
-// its directory's last element, or a site in its own directory — and
-// counts the rest; when the name is declared once, every site is its.
+// TestAttributeCallers: a result shows only the sites that are its own
+// — a qualifier naming one of its position values, a qualifier equal to
+// its directory's last element, or a variable inside a method of its
+// owner — and counts the rest, whether the name is declared more than
+// once or once.
 func TestAttributeCallers(t *testing.T) {
 	e := entry.Entry{Name: "Header", Kind: "field", Path: "cmd/tail/tail.go", Position: []entry.Position{
 		{Name: "module", Value: "cmd/tail"}, {Name: "type", Value: "TailOptions"},
@@ -1004,7 +1004,7 @@ func TestAttributeCallers(t *testing.T) {
 	stored := []entry.Call{
 		{Path: "client/http/client_test.go", Line: 84, Via: "Get", Test: true},
 		{Path: "client/http/client_test.go", Line: 90, Via: "Get", Test: true},
-		{Path: "cmd/tail/tail.go", Line: 120, Via: "o"},
+		{Path: "cmd/tail/tail.go", Line: 120, Via: "o", In: "TailOptions.Run"},
 		{Path: "cmd/run/run.go", Line: 12, Via: "tail"},
 		{Path: "other/x.go", Line: 5, Via: "client"},
 		{Path: "other/y.go", Line: 7, Via: "TailOptions"},
@@ -1017,8 +1017,8 @@ func TestAttributeCallers(t *testing.T) {
 		t.Errorf("own = %+v, want y.go:7 (names the type) then tail.go:120 (own directory) then run.go:12 (package qualifier)", own)
 	}
 	own, elsewhere = attributeCallers(e, stored, 1)
-	if len(own) != 6 || elsewhere != 0 {
-		t.Errorf("declared once: own = %d elsewhere = %d, want every site and 0", len(own), elsewhere)
+	if len(own) != 3 || elsewhere != 3 {
+		t.Errorf("declared once: own = %d elsewhere = %d, want the same three and 3 elsewhere", len(own), elsewhere)
 	}
 	if own, elsewhere := attributeCallers(e, nil, 1); own != nil || elsewhere != 0 {
 		t.Error("no sites, nothing")
@@ -1055,7 +1055,7 @@ func TestDeclarationsNamed(t *testing.T) {
 // TestWithCallers_AttributesAmongSeveralDeclarations: through
 // WithCallers, a name declared twice keeps only its own sites.
 func TestWithCallers_AttributesAmongSeveralDeclarations(t *testing.T) {
-	sites := []entry.Call{{Path: "pkg/a/a.go", Line: 1, Via: "x"}, {Path: "pkg/b/b.go", Line: 2, Via: "y"}}
+	sites := []entry.Call{{Path: "pkg/a/a.go", Line: 1}, {Path: "pkg/b/b.go", Line: 2, Via: "y"}}
 	src := Slice([]entry.Entry{
 		{Name: "Do", Kind: "func", Path: "pkg/a/a.go", Callers: sites},
 		{Name: "Do", Kind: "func", Path: "pkg/b/b.go"},

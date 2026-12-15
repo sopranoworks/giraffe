@@ -972,7 +972,7 @@ func WithCallers(e entry.Entry, src Entries) entry.Entry {
 	if !holdsValue(e.Kind) {
 		sites = callsOnly(sites)
 	}
-	e.Callers, e.CallersElsewhere = attributeCallers(e, sites, declarationsNamed(src, e.Name))
+	e.Callers, e.CallersElsewhere = attributeCallers(e, sites, declarationsNamed(src, e.Name), declared(src, e.Name)...)
 	return e
 }
 
@@ -985,7 +985,7 @@ func References(e entry.Entry, src Entries) []entry.Call {
 	if e.Kind == entry.KindFile {
 		return nil
 	}
-	own, _ := attributeCallers(e, src.Callers(e.Name), declarationsNamed(src, e.Name))
+	own, _ := attributeCallers(e, src.Callers(e.Name), declarationsNamed(src, e.Name), declared(src, e.Name)...)
 	return own
 }
 
@@ -1033,10 +1033,9 @@ const maxCallees = 5
 // file's sites inside e, in line order, each distinct name once, e's
 // own name skipped (a recursive call leads nowhere new). A name is
 // placed the way attributeCallers attributes a site, read the other
-// way (declarationOf): when the index declares it once, that
-// declaration; when more than once, the one the call's qualifier
-// names, else the one declared beside the caller; otherwise the name is
-// counted, not placed — a wrong place is worse than none.
+// way (declarationOf): only when the call says it is that declaration's
+// (reaches); otherwise the name is counted, not placed — a wrong place
+// is worse than none.
 func calleesOf(e entry.Entry, src Entries) ([]entry.Callee, int) {
 	if e.Kind == entry.KindFile || e.Path == "" {
 		return nil, 0
@@ -1051,6 +1050,7 @@ func calleesOf(e entry.Entry, src Entries) ([]entry.Callee, int) {
 		}
 	}
 	type called struct{ name, via string }
+	site := entry.Call{Path: e.Path, In: in}
 	var names []called
 	seen := map[string]bool{e.Name: true}
 	for _, c := range src.CallsIn(e.Path) {
@@ -1067,7 +1067,8 @@ func calleesOf(e entry.Entry, src Entries) ([]entry.Callee, int) {
 			more += len(names) - i
 			break
 		}
-		d, ok := declarationOf(src, n.name, n.via, e)
+		site.Name, site.Via = n.name, n.via
+		d, ok := declarationOf(src, site)
 		if !ok {
 			more++
 			continue
@@ -1097,18 +1098,32 @@ func callable(d entry.Entry) bool {
 	return true
 }
 
-// declarationOf is the declaration a call of name through via reaches,
-// seen from caller (calleesOf), and whether one could be told: the only
-// declaration of the name; else the only one via names (a receiver
-// type, a package); else, when via names none, the only one declared
-// in the caller's directory.
-func declarationOf(src Entries, name, via string, caller entry.Entry) (entry.Entry, bool) {
-	if len(name) < 3 {
-		return entry.Entry{}, false
+// declarationOf is the declaration the call site c reaches, and whether
+// one could be told: the only declaration of c.Name that the site
+// says is its (reaches). A site that more than one declaration or none
+// reaches is not placed — a wrong place is worse than none.
+func declarationOf(src Entries, c entry.Call) (entry.Entry, bool) {
+	found := declared(src, c.Name)
+	var hit []entry.Entry
+	for _, d := range found {
+		if reaches(d, c, found) {
+			hit = append(hit, d)
+		}
 	}
-	// Declarations are told apart by place, not dedupKey: three
-	// methods named alike in one file (an interface's implementations)
-	// are three places a call could reach, not one.
+	if len(hit) == 1 {
+		return hit[0], true
+	}
+	return entry.Entry{}, false
+}
+
+// declared is every declaration of name in src (a name too short for
+// a trigram has none). Declarations are told apart by place, not
+// dedupKey: three methods named alike in one file (an interface's
+// implementations) are three places a call could reach, not one.
+func declared(src Entries, name string) []entry.Entry {
+	if len(name) < 3 {
+		return nil
+	}
 	var found []entry.Entry
 	seen := make(map[string]bool)
 	for d := range src.Candidates(name) {
@@ -1119,57 +1134,136 @@ func declarationOf(src Entries, name, via string, caller entry.Entry) (entry.Ent
 		seen[key] = true
 		found = append(found, d)
 	}
-	if len(found) == 1 {
-		return found[0], true
+	return found
+}
+
+// reaches reports whether the call site c is a call of d, d being one
+// of found, every declaration of the name. A site is linked only when
+// what it carries agrees with d; what cannot be told is not linked.
+//
+//   - A site that can not be d's by its kind is not (fits).
+//   - A qualified site is d's when its qualifier names d (namesDeclaration),
+//     whether d is the name's only declaration or not.
+//   - A bare site goes first to what its own file declares and to
+//     nothing else; else to the name's only declaration; else to the
+//     only one declared in the site's own directory.
+func reaches(d entry.Entry, c entry.Call, found []entry.Entry) bool {
+	if !fits(d, c) || (d.Kind == "field" && !c.Use && fieldGivesWay(found)) {
+		return false
 	}
-	dir := path.Dir(caller.Path)
-	var byVia, byDir []entry.Entry
-	for _, d := range found {
-		ddir := path.Dir(d.Path)
-		switch {
-		case via != "" && (namesPosition(d, via) || (ddir != "." && strings.EqualFold(via, path.Base(ddir)))):
-			byVia = append(byVia, d)
-		case ddir == dir:
-			byDir = append(byDir, d)
+	if c.Via != "" {
+		return namesDeclaration(d, c)
+	}
+	var fit, local, beside int
+	dir := path.Dir(c.Path)
+	for _, p := range found {
+		if !fits(p, c) {
+			continue
+		}
+		fit++
+		if p.Path == c.Path {
+			local++
+		}
+		if path.Dir(p.Path) == dir {
+			beside++
 		}
 	}
 	switch {
-	case len(byVia) == 1:
-		return byVia[0], true
-	case len(byVia) == 0 && len(byDir) == 1:
-		return byDir[0], true
+	case local > 0:
+		return d.Path == c.Path
+	case fit == 1:
+		return true
 	}
-	return entry.Entry{}, false
+	return beside == 1 && path.Dir(d.Path) == dir
+}
+
+// fieldGivesWay reports whether the name is also declared as something
+// other than a field: a call of the name is then a call of that (or
+// the conversion to a type of the name), and a field of the name takes
+// no call.
+func fieldGivesWay(found []entry.Entry) bool {
+	for _, p := range found {
+		if p.Kind != "field" {
+			return true
+		}
+	}
+	return false
+}
+
+// fits reports whether d is of a kind the site c can call: a bare call
+// reaches no field or property and no method of a receiver (Go's
+// function call does not reach a method, a method's call of a sibling
+// is qualified), and `new T` reaches the class, not an object of the
+// same name.
+func fits(d entry.Entry, c entry.Call) bool {
+	if c.Via == "" {
+		if !c.Use && (d.Kind == "field" || d.Kind == "property") {
+			return false
+		}
+		for _, p := range d.Position {
+			if p.Name == "receiver" && p.Value != "" {
+				return false
+			}
+		}
+	}
+	return d.Kind != "object" || !strings.Contains(c.Text, "new "+d.Name)
+}
+
+// ownerOf is the type the site's enclosing declaration (Call.In,
+// Type.Name) belongs to, "" for a function or for no declaration.
+func ownerOf(in string) string {
+	i := strings.LastIndex(in, ".")
+	if i < 0 {
+		return ""
+	}
+	owner := in[:i]
+	return owner[strings.LastIndex(owner, ".")+1:]
+}
+
+// namesDeclaration reports whether the qualifier of c names d: one of
+// d's position values, d's directory (a package or module qualifier),
+// or a variable of the type the site lies in when that type is d's
+// (R: the enclosing method's own receiver; the call carries the
+// variable's name and not its type, so any lower-case qualifier inside
+// a method of d's owner passes).
+func namesDeclaration(d entry.Entry, c entry.Call) bool {
+	if namesPosition(d, c.Via) {
+		return true
+	}
+	if dir := path.Dir(d.Path); dir != "." && strings.EqualFold(c.Via, path.Base(dir)) {
+		return true
+	}
+	owner := ownerOf(c.In)
+	return owner != "" && c.Via[0] >= 'a' && c.Via[0] <= 'z' && namesPosition(d, owner)
 }
 
 // attributeCallers picks, from every site of the name, the ones that are
 // this declaration's own, ordered by orderCallers, and
-// counts the rest. When the index declares the name once, every site is
-// its own — there is nothing else the name could mean. When it declares
-// the name more than once, a site is this declaration's when its
-// qualifier names one of the declaration's position values
-// (orderCallers' "named"), when
-// its qualifier is the last element of the declaration's own directory
-// (a package or module qualifier), or when it lies in that directory (an unqualified call
-// reaches what is declared beside it). Every other site is a site of
+// counts the rest. A site is this declaration's when it says so
+// (reaches): the qualifier names it, or a bare call
+// is the one its file or directory declares; a name declared once
+// takes only the sites that agree with it, as a name declared more
+// than once does. Every other site is a site of
 // the name under some other declaration, and printing five of them
 // said nothing about this one while filling the page's byte
-// budget. Matching is still by name and text, not
+// budget. found are the declarations of the name when the caller has
+// them; without them the declarations beyond e are taken to lie elsewhere.
+// Matching is still by name and text, not
 // by resolved type: an own site is a place to open, not a claim.
-func attributeCallers(e entry.Entry, calls []entry.Call, declarations int) (own []entry.Call, elsewhere int) {
+func attributeCallers(e entry.Entry, calls []entry.Call, declarations int, found ...entry.Entry) (own []entry.Call, elsewhere int) {
 	if len(calls) == 0 {
 		return nil, 0
 	}
-	if declarations <= 1 {
-		return orderCallers(e, calls), 0
+	if len(found) == 0 {
+		found = []entry.Entry{e}
 	}
-	dir := path.Dir(e.Path)
-	pkg := path.Base(dir)
+	for len(found) < declarations {
+		found = append(found, entry.Entry{Path: "\x00/", Name: e.Name, Kind: e.Kind})
+	}
 	for _, c := range calls {
-		switch {
-		case namesPosition(e, c.Via), c.Via != "" && strings.EqualFold(c.Via, pkg) && dir != ".", path.Dir(c.Path) == dir:
+		if reaches(e, c, found) {
 			own = append(own, c)
-		default:
+		} else {
 			elsewhere++
 		}
 	}

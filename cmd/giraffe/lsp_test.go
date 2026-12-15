@@ -144,11 +144,11 @@ func TestLSP_CallHierarchy(t *testing.T) {
 	}
 	out, _ := q.handle("callHierarchy/outgoingCalls", p)
 	b, _ = json.Marshal(out)
-	// Put is declared once; Get twice in the directory (mem, half), and
-	// s names neither, so giraffe cannot tell which Get is called and
+	// s names neither Put nor either of the Gets (mem, half), and fill is
+	// no method of theirs, so giraffe cannot tell which is called and
 	// does not guess.
-	if !strings.Contains(string(b), `"name":"Put"`) || strings.Contains(string(b), `"name":"Get"`) {
-		t.Errorf("outgoingCalls of fill: want Put and no Get: %s", b)
+	if strings.Contains(string(b), `"name":"Put"`) || strings.Contains(string(b), `"name":"Get"`) {
+		t.Errorf("outgoingCalls of fill: want neither Put nor Get: %s", b)
 	}
 }
 

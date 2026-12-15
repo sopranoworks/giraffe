@@ -169,8 +169,8 @@ type Entry struct {
 	Callers []Call
 	// CallersElsewhere is how many of the name's call sites were not
 	// attributed to this declaration: a site qualified
-	// by something else, in another directory, when the index declares
-	// the name more than once; printing five of them said
+	// by something else, or bare and in another directory or beside
+	// another declaration of the name; printing five of them said
 	// nothing about the declaration under them. Display only, like
 	// Callers; 0 when every site is this declaration's own.
 	CallersElsewhere int
