@@ -62,6 +62,18 @@ func encodeWalkCache(w scanner.WalkCache) []byte {
 			}
 		}
 	}
+	modules := make([]string, 0, len(w.Modules))
+	for r := range w.Modules {
+		modules = append(modules, r)
+	}
+	sort.Strings(modules)
+	for _, r := range modules {
+		a := w.Modules[r]
+		fmt.Fprintf(&buf, "M\t%s\t%s\n", sanitize(r), a.Key)
+		for _, p := range a.Paths {
+			fmt.Fprintf(&buf, "P\t%s\t%s\n", sanitize(r), strconv.Quote(p))
+		}
+	}
 	return []byte(buf.String())
 }
 
@@ -70,7 +82,7 @@ func encodeWalkCache(w scanner.WalkCache) []byte {
 // correct response is to walk cold, the same discard-and-rebuild
 // convention the rest of the store follows.
 func decodeWalkCache(blob []byte) (scanner.WalkCache, bool) {
-	w := scanner.WalkCache{Dirs: make(map[string]scanner.WalkDirEntry), Repos: make(map[string]scanner.GitAnswer)}
+	w := scanner.WalkCache{Dirs: make(map[string]scanner.WalkDirEntry), Repos: make(map[string]scanner.GitAnswer), Modules: make(map[string]scanner.Declared)}
 	for _, line := range strings.Split(string(blob), "\n") {
 		if line == "" {
 			continue
@@ -100,6 +112,19 @@ func decodeWalkCache(blob []byte) (scanner.WalkCache, bool) {
 				}
 			}
 			w.Repos[dir] = a
+			continue
+		case "M", "P":
+			a := w.Modules[dir]
+			if tag == "M" {
+				a.Key = rest
+			} else {
+				p, err := strconv.Unquote(rest)
+				if err != nil {
+					return scanner.WalkCache{}, false
+				}
+				a.Paths = append(a.Paths, p)
+			}
+			w.Modules[dir] = a
 			continue
 		}
 		e := w.Dirs[dir]

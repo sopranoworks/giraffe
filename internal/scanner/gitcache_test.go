@@ -123,3 +123,51 @@ func TestWalk_DoesNotKeepAnAnswerThatMayBeBehind(t *testing.T) {
 		t.Errorf("kept an answer for a tree written since git was asked: %v", next.Repos)
 	}
 }
+
+func TestWalk_AsksWhatIsDeclaredOnlyWhenGitmodulesHasChanged(t *testing.T) {
+	gitSandbox(t)
+	root := submoduleRepo(t)
+	writeFile(t, root, "extra/e.go", "package e\n")
+	gitRun(t, filepath.Join(root, "extra"), "init", "-q")
+
+	trace := filepath.Join(t.TempDir(), "trace")
+	t.Setenv("GIT_TRACE", trace)
+	calls := func(of string) int {
+		data, err := os.ReadFile(trace)
+		if err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		return strings.Count(string(data), of)
+	}
+	var cache WalkCache
+	walk := func() (files []string) {
+		t.Helper()
+		time.Sleep(2 * racyWindow)
+		var err error
+		if files, _, _, cache, err = Walk(context.Background(), root, cache); err != nil {
+			t.Fatal(err)
+		}
+		return files
+	}
+	const git, declared = "built-in: git ", "config -z --file .gitmodules"
+
+	walk()
+	before := calls(git)
+	if walk(); calls(git) != before {
+		t.Errorf("an unchanged tree asked git %d times", calls(git)-before)
+	}
+
+	before = calls(declared)
+	appendFile(t, filepath.Join(root, ".gitmodules"), "[submodule \"extra\"]\n\tpath = extra\n\turl = ./extra\n")
+	if files := walk(); !slices.Contains(files, "extra/e.go") || calls(declared)-before != 1 {
+		t.Errorf("declared: asked %d times and walked %q", calls(declared)-before, files)
+	}
+
+	before = calls(declared)
+	if err := os.Remove(filepath.Join(root, ".gitmodules")); err != nil {
+		t.Fatal(err)
+	}
+	if files := walk(); slices.Contains(files, "extra/e.go") || slices.Contains(files, "sub/inner.go") || calls(declared) != before {
+		t.Errorf("no .gitmodules: asked %d times and walked %q", calls(declared)-before, files)
+	}
+}

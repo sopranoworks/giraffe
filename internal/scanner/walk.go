@@ -38,6 +38,9 @@ type WalkCache struct {
 	// Repos is git's answer for each repository root walked, by the
 	// same key.
 	Repos map[string]GitAnswer
+	// Modules is what each of them declares as submodules, by the same
+	// key.
+	Modules map[string]Declared
 	// Asked is true when this call asked git and kept what it said, so
 	// that the cache is worth writing down. It is not persisted.
 	Asked bool
@@ -151,6 +154,7 @@ func Walk(ctx context.Context, root string, prev WalkCache) (files []string, git
 		w.prev, w.stale = w.next, stale
 	}
 	w.dropRacy()
+	w.next.Asked = w.next.Asked || w.asked
 	sort.Strings(w.files) // deterministic regardless of directory read order
 	return w.files, w.gitignore, w.boundaries, w.next, nil
 }
@@ -172,6 +176,7 @@ type walker struct {
 	gitignore  []GitignoreRule
 	boundaries []string
 	declared   map[string]bool // the submodules declared by the repositories walked
+	asked      bool            // git was asked about a .gitmodules, in any pass
 
 	kept    map[string]bool      // repositories answered from prev in this pass
 	changed map[string]bool      // those of them whose tree differs from prev's
@@ -182,7 +187,7 @@ type walker struct {
 // pass walks the tree once, and returns the repositories it answered
 // from the cache whose answer no longer holds.
 func (w *walker) pass() (stale map[string]bool, err error) {
-	w.next = WalkCache{Dirs: make(map[string]WalkDirEntry), Repos: make(map[string]GitAnswer)}
+	w.next = WalkCache{Dirs: make(map[string]WalkDirEntry), Repos: make(map[string]GitAnswer), Modules: make(map[string]Declared)}
 	w.files, w.gitignore, w.boundaries = nil, nil, nil
 	w.declared = make(map[string]bool)
 	w.kept, w.changed = make(map[string]bool), make(map[string]bool)
@@ -304,7 +309,7 @@ func (w *walker) walkDir(relDir, repo string, ancestorRules []GitignoreRule) err
 	}
 
 	if relDir == "." || isRepo {
-		declared, err := DeclaredSubmodules(w.ctx, w.absRoot, relDir)
+		declared, err := w.declaredIn(relDir, absDir)
 		if err != nil {
 			return err
 		}
