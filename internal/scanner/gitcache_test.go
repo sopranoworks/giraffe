@@ -86,7 +86,7 @@ func TestWalk_AsksGitOnlyWhenTheAnswerCanHaveChanged(t *testing.T) {
 			walk()
 			asked()
 			gitRun(t, filepath.Join(root, "fresh2"), "init", "-q")
-		}, 2}, // the outer repository, and the new one
+		}, 0}, // it is another repository now, and is not entered
 	} {
 		step.change()
 		kept := walk()
@@ -94,11 +94,8 @@ func TestWalk_AsksGitOnlyWhenTheAnswerCanHaveChanged(t *testing.T) {
 			t.Errorf("%s: git was asked %d times, want %d", step.name, n, step.asks)
 		}
 		want := gitList(t, root, "--others", "--exclude-standard")
-		// git names a nested repository; the walk, its files.
-		if i := slices.Index(want, "fresh2/"); i >= 0 {
-			want[i] = "fresh2/x.go"
-			slices.Sort(want)
-		}
+		// git names a nested repository; the walk leaves it out.
+		want = slices.DeleteFunc(want, func(p string) bool { return p == "fresh2/" })
 		if !slices.Equal(kept, want) {
 			t.Errorf("%s: walk kept %q, git keeps %q", step.name, kept, want)
 		}

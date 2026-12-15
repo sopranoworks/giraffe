@@ -86,16 +86,21 @@ func TestKept_AStoreThatCannotBeMapped(t *testing.T) {
 	}
 	dir := cutTree(t, "Old")
 	prepareIn(t, dir)
-	// Just past 1 GiB, which bbolt maps as 2 GiB. The file is sparse.
-	if err := os.Truncate(filepath.Join(dir, storeFile), 1<<30+1<<20); err != nil {
+	// Just past 4 GiB, which bbolt maps as 5 GiB: the mapping alone is
+	// 1 GiB over the usual 4 GiB ceiling, whatever else is mapped, and
+	// the runtime has the room under it that it always has. A lower
+	// ceiling leaves it too little to start its threads. The file is
+	// sparse.
+	if err := os.Truncate(filepath.Join(dir, storeFile), 4<<30+1<<20); err != nil {
 		t.Fatal(err)
 	}
-	ceiling := []string{"GIRAFFE_LIMIT_MEM_BYTES=2147483648"}
+	ceiling := []string{"GIRAFFE_LIMIT_MEM_BYTES=4294967296"}
 	failsKeeping(t, dir, "cannot allocate memory", ceiling, "find", "Old000")
 	failsKeeping(t, dir, "cannot allocate memory", ceiling, "prepare")
 
-	// The same store answers under the usual ceiling.
-	if out := startIn(t, dir, nil, "find", "Old000").wait(t); !strings.Contains(out, "name:Old000 kind:func path:f000.go") {
+	// The same store answers where there is room to map it.
+	room := []string{"GIRAFFE_LIMIT_MEM_BYTES=17179869184"}
+	if out := startIn(t, dir, room, "find", "Old000").wait(t); !strings.Contains(out, "name:Old000 kind:func path:f000.go") {
 		t.Errorf("find did not answer:\n%.600s", out)
 	}
 }

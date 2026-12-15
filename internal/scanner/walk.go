@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -121,8 +122,14 @@ type WalkDirEntry struct {
 // pathological tree is interrupted rather than run to completion
 // regardless of the caller's own timeout.
 //
+// A directory in a repository with its own .git is entered only where
+// it is a submodule, declared in the .gitmodules of the repository
+// holding it (DeclaredSubmodules). Under a root that is no repository,
+// each repository found in it is entered, and the same holds below
+// each.
+//
 // boundaries is every submodule root found along the way — any
-// descendant of root, at any depth, with its own .git (HasGitDir),
+// declared one, at any depth, with its own .git (HasGitDir),
 // root itself excluded (a submodule is a separate
 // repository, and root is never "inside" itself). A caller's own
 // filtering pass (FilterWalked) needs it for the same reason it needs
@@ -164,6 +171,7 @@ type walker struct {
 	files      []string
 	gitignore  []GitignoreRule
 	boundaries []string
+	declared   map[string]bool // the submodules declared by the repositories walked
 
 	kept    map[string]bool      // repositories answered from prev in this pass
 	changed map[string]bool      // those of them whose tree differs from prev's
@@ -176,6 +184,7 @@ type walker struct {
 func (w *walker) pass() (stale map[string]bool, err error) {
 	w.next = WalkCache{Dirs: make(map[string]WalkDirEntry), Repos: make(map[string]GitAnswer)}
 	w.files, w.gitignore, w.boundaries = nil, nil, nil
+	w.declared = make(map[string]bool)
 	w.kept, w.changed = make(map[string]bool), make(map[string]bool)
 	w.nested, w.newest = make(map[string][]string), make(map[string]time.Time)
 	if err := w.walkDir(".", "", defaultExcludeRules()); err != nil {
@@ -275,8 +284,8 @@ func (w *walker) walkDir(relDir, repo string, ancestorRules []GitignoreRule) err
 	}
 	mtime := info.ModTime().UnixNano()
 
-	// relDir's own .git makes it a submodule (or any other nested
-	// repository) root — recorded before rules are computed below, so
+	// relDir's own .git makes it a repository root. A declared
+	// submodule is recorded before rules are computed below, so
 	// included's own crossesBoundary check (scanner.go) can see it for
 	// every path this call and its recursive children go on to find,
 	// not only ones found after some later directory.
@@ -285,9 +294,22 @@ func (w *walker) walkDir(relDir, repo string, ancestorRules []GitignoreRule) err
 	// nothing "outside" root within this one Walk call.
 	isRepo := HasGitDir(absDir)
 	if relDir != "." && isRepo {
+		if !w.declared[relDir] && w.insideRepository(relDir) {
+			return nil // another repository
+		}
 		w.boundaries = append(w.boundaries, relDir)
 		if repo != "" {
 			w.nested[repo] = append(w.nested[repo], relDir)
+		}
+	}
+
+	if relDir == "." || isRepo {
+		declared, err := DeclaredSubmodules(w.ctx, w.absRoot, relDir)
+		if err != nil {
+			return err
+		}
+		for _, d := range declared {
+			w.declared[d] = true
 		}
 	}
 
@@ -380,6 +402,14 @@ func (w *walker) walkDir(relDir, repo string, ancestorRules []GitignoreRule) err
 		}
 	}
 	return nil
+}
+
+// insideRepository reports whether relDir lies in the tree of a
+// repository: the root's, or one found in a root that is not one.
+func (w *walker) insideRepository(relDir string) bool {
+	return HasGitDir(w.absRoot) || slices.ContainsFunc(w.boundaries, func(b string) bool {
+		return strings.HasPrefix(relDir, b+"/")
+	})
 }
 
 // saw records an mtime met in repo's tree.

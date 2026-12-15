@@ -171,13 +171,14 @@ func TestWalk_NestedRepositoryUsesItsOwnExcludes(t *testing.T) {
 	appendFile(t, filepath.Join(root, ".git", "info", "exclude"), "outer-only/\n")
 
 	nested := filepath.Join(root, "nested")
+	writeFile(t, root, ".gitmodules", "[submodule \"nested\"]\n\tpath = nested\n\turl = ./nested\n")
 	writeFile(t, nested, "outer-only/o.go", "package o\n")
 	writeFile(t, nested, "inner-only/i.go", "package i\n")
 	gitRun(t, nested, "init", "-q")
 	appendFile(t, filepath.Join(nested, ".git", "info", "exclude"), "inner-only/\n")
 
 	kept, cache := untrackedKept(t, root, Scope{}, WalkCache{})
-	if want := []string{"nested/outer-only/o.go"}; !slices.Equal(kept, want) {
+	if want := []string{".gitmodules", "nested/outer-only/o.go"}; !slices.Equal(kept, want) {
 		t.Errorf("walk kept %q, want %q", kept, want)
 	}
 	notOpened(t, cache, "nested/inner-only")

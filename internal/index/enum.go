@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -213,9 +214,17 @@ func runTrackedTree(ctx context.Context, root, absSubRoot, prefix string, scope 
 	if err != nil {
 		return nil, nil, err
 	}
+	var declared []string
+	if len(gitlinks) > 0 {
+		if declared, err = scanner.DeclaredSubmodules(ctx, root, prefix); err != nil {
+			return nil, nil, err
+		}
+	}
 	for _, g := range gitlinks {
 		subAbs := filepath.Join(root, g)
-		if !scanner.HasGitDir(subAbs) {
+		// A gitlink that .gitmodules does not declare, such as a
+		// worktree added to the index, is another repository.
+		if !slices.Contains(declared, g) || !scanner.HasGitDir(subAbs) {
 			continue
 		}
 		subMetas, subCandidates, subErr := runTrackedTree(ctx, root, subAbs, g, scope, metaCh)
