@@ -626,7 +626,7 @@ func FormatWords(s Summary, answers []WordAnswer, page int) string {
 		} else if len(answers) > 1 && len(answers[0].Counts) > 0 {
 			share = len(answers) - 1
 		}
-		shown, remainder := fitShare(fresh, a.Words, s.ShowProject, s.ShowLang, s.ExtVaries, preambleLen, page, share)
+		shown, short, remainder := fitForms(fresh, a.Words, s.ShowProject, s.ShowLang, s.ExtVaries, preambleLen, page, share)
 
 		switch {
 		case len(shown) > 0:
@@ -637,9 +637,9 @@ func FormatWords(s Summary, answers []WordAnswer, page int) string {
 			if len(a.Counts) > 0 {
 				b.WriteString(countsLine(a.Words, a.Counts))
 			}
-			for _, e := range shown {
+			for i, e := range shown {
 				shownBefore[entryKey(e)] = true
-				b.WriteString(resultLine(e, a.Words, s.ShowProject, s.ShowLang, s.ExtVaries))
+				b.WriteString(resultLineIn(e, a.Words, s.ShowProject, s.ShowLang, s.ExtVaries, short[i]))
 			}
 			if a.TextSearched > 0 {
 				b.WriteString(textLines(a))
@@ -961,6 +961,14 @@ func entryKey(e entry.Entry) string {
 // only when it does not repeat the path's own directory,
 // by the same rule.
 func resultLine(e entry.Entry, words []string, showProject, showLang bool, extVaries map[string]bool) string {
+	return resultLineIn(e, words, showProject, showLang, extVaries, false)
+}
+
+// resultLineIn is resultLine in the full form, or, when short, in the
+// short form a page falls back to for an entry that does not fit what
+// is left of it: members by name and range without their call sites,
+// callers: and calls: as counts.
+func resultLineIn(e entry.Entry, words []string, showProject, showLang bool, extVaries map[string]bool, short bool) string {
 	var line strings.Builder
 	fmt.Fprintf(&line, "name:%s kind:%s path:%s", quote(e.Name), quote(e.Kind), quote(e.Path))
 	if r := e.LineRange(); r != "" {
@@ -1043,10 +1051,15 @@ func resultLine(e entry.Entry, words []string, showProject, showLang bool, extVa
 	// takes (callers:), and each site is the value it matches.
 	// Each site carries its own line (Text) and, since test files are
 	// indexed too, the sites this now lists include the tests.
-	if m := membersLine(e.Members, e.Kind == entry.KindFile); m != "" {
+	if m := membersLine(e.Members, e.Kind == entry.KindFile, short); m != "" {
 		line.WriteString(m)
 	}
 	line.WriteString(implementersLine(e.Implementers))
+	if short {
+		line.WriteString(callersCount(e.Callers, e.CallersElsewhere))
+		line.WriteString(callsCount(e))
+		return line.String()
+	}
 	if c := callersLine(e.Callers, e.CallersElsewhere); c != "" {
 		line.WriteString(c)
 	}
@@ -1072,7 +1085,7 @@ const maxMemberSites = 2
 // it, with the range to read one member alone. "" when it has none.
 //
 // A file's members are its outline, labelled so.
-func membersLine(members []entry.Entry, file bool) string {
+func membersLine(members []entry.Entry, file, short bool) string {
 	if len(members) == 0 {
 		return ""
 	}
@@ -1085,7 +1098,7 @@ func membersLine(members []entry.Entry, file bool) string {
 		parts[i] = m.Name + " " + m.LineRange()
 		// A member's call sites outside its type's directory, up to
 		// maxMemberSites.
-		if len(m.Callers) > 0 && !file {
+		if len(m.Callers) > 0 && !file && !short {
 			var sites []string
 			for j, c := range m.Callers {
 				if j == maxMemberSites {
@@ -1101,11 +1114,61 @@ func membersLine(members []entry.Entry, file bool) string {
 	if file {
 		label = "outline"
 	}
-	line := "  " + label + ": " + strings.Join(parts, " | ")
-	if more := len(members) - len(shown); more > 0 {
+	head := "  " + label + ": "
+	if !file {
+		// A type's members take at most a page's share of the byte
+		// budget, in source order while they fit, the first always.
+		parts = withinBytes(head, parts, len(members), byteBudget/PageSize)
+	}
+	line := head + strings.Join(parts, " | ")
+	if more := len(members) - len(parts); more > 0 {
 		line += fmt.Sprintf(" | +%d more", more)
 	}
 	return line + "\n"
+}
+
+// withinBytes is the first of parts, at least one, whose line — head,
+// the parts joined by " | " and, when some of the total are left out,
+// the " | +N more" that says so — is within limit bytes.
+func withinBytes(head string, parts []string, total, limit int) []string {
+	size := len(head)
+	for i, p := range parts {
+		add := len(p)
+		if i > 0 {
+			add += len(" | ")
+		}
+		more := 0
+		if total-(i+1) > 0 {
+			more = len(fmt.Sprintf(" | +%d more", total-(i+1)))
+		}
+		if i > 0 && size+add+more > limit {
+			return parts[:i]
+		}
+		size += add
+	}
+	return parts
+}
+
+// callersCount is callers: as the counts alone: the sites of the
+// declaration's own, then those of the name elsewhere; "" when there
+// are none.
+func callersCount(calls []entry.Call, elsewhere int) string {
+	if len(calls) == 0 && elsewhere == 0 {
+		return ""
+	}
+	if elsewhere == 0 {
+		return fmt.Sprintf("  callers: %d\n", len(calls))
+	}
+	return fmt.Sprintf("  callers: %d; %d of the name elsewhere\n", len(calls), elsewhere)
+}
+
+// callsCount is calls: as the count of the names the body calls that
+// the index places; "" when there are none.
+func callsCount(e entry.Entry) string {
+	if len(e.Calls) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("  calls: %d\n", len(e.Calls)+e.CallsMore)
 }
 
 // maxImplementers bounds how many types an implemented by: line names.
@@ -1308,36 +1371,55 @@ func fit(matches []entry.Entry, showProject, showLang bool, extVaries map[string
 // result is on is found by fitting the pages before it, the same
 // fitting that printed them.
 func fitShare(matches []entry.Entry, words []string, showProject, showLang bool, extVaries map[string]bool, preambleLen, page, share int) (shown, remainder []entry.Entry) {
+	shown, _, remainder = fitForms(matches, words, showProject, showLang, extVaries, preambleLen, page, share)
+	return shown, remainder
+}
+
+// fitForms is fitShare that also says, for each shown entry, whether the
+// page prints it in the short form: the form chosen while fitting is the
+// form printed, and matches is not touched.
+func fitForms(matches []entry.Entry, words []string, showProject, showLang bool, extVaries map[string]bool, preambleLen, page, share int) (shown []entry.Entry, short []bool, remainder []entry.Entry) {
 	limit, budget := max(PageSize/share, minShareResults), max(byteBudget/share, minShareBudget)
 	start := 0
 	for p := 1; ; p++ {
 		if start >= len(matches) {
-			return nil, nil
+			return nil, nil, nil
 		}
-		n := fitCount(matches[start:], words, showProject, showLang, extVaries, preambleLen, limit, budget)
+		forms := fitCount(matches[start:], words, showProject, showLang, extVaries, preambleLen, limit, budget)
 		if p == page {
-			return matches[start : start+n], matches[start+n:]
+			return matches[start : start+len(forms)], forms, matches[start+len(forms):]
 		}
-		start += n
+		start += len(forms)
 	}
 }
 
-// fitCount is how many of matches, from the first, one page holds: at
-// most limit, and within budget once one is shown — so at least one
-// while there is one, and a walk over pages always moves.
-func fitCount(matches []entry.Entry, words []string, showProject, showLang bool, extVaries map[string]bool, preambleLen, limit, budget int) int {
+// fitCount is how many of matches, from the first, one page holds — the
+// length of what it returns — at most limit, and within budget once one
+// is shown: so at least one while there is one, and a walk over pages
+// always moves. Each element says whether that entry is printed in the
+// short form: an entry whose full line does not fit what is left of
+// the budget is fitted again short, and the page ends only when that
+// does not fit either. The first entry is always printed, in full.
+func fitCount(matches []entry.Entry, words []string, showProject, showLang bool, extVaries map[string]bool, preambleLen, limit, budget int) []bool {
 	total := preambleLen
+	var forms []bool
 	for i, e := range matches {
 		if i >= limit {
-			return i
+			break
 		}
 		line := resultLine(e, words, showProject, showLang, extVaries)
 		if i > 0 && total+len(line) > budget {
-			return i
+			line = resultLineIn(e, words, showProject, showLang, extVaries, true)
+			if total+len(line) > budget {
+				break
+			}
+			forms = append(forms, true)
+		} else {
+			forms = append(forms, false)
 		}
 		total += len(line)
 	}
-	return len(matches)
+	return forms
 }
 
 // Call is the find call an answer is for, as typed:
