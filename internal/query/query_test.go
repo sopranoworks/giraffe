@@ -1004,28 +1004,32 @@ func TestAttributeCallers(t *testing.T) {
 	stored := []entry.Call{
 		{Path: "client/http/client_test.go", Line: 84, Via: "Get", Test: true},
 		{Path: "client/http/client_test.go", Line: 90, Via: "Get", Test: true},
-		{Path: "cmd/tail/tail.go", Line: 120, Via: "o", In: "TailOptions.Run"},
+		{Path: "cmd/tail/tail.go", Line: 120, Via: "o", In: "TailOptions.Run", Self: true},
 		{Path: "cmd/run/run.go", Line: 12, Via: "tail"},
 		{Path: "other/x.go", Line: 5, Via: "client"},
 		{Path: "other/y.go", Line: 7, Via: "TailOptions"},
 	}
-	own, elsewhere := attributeCallers(e, stored, 3)
+	three := []entry.Entry{e,
+		{Name: "Header", Kind: "field", Path: "client/http/client.go", Position: []entry.Position{{Name: "module", Value: "client/http"}, {Name: "type", Value: "Request"}}},
+		{Name: "Header", Kind: "field", Path: "other/z.go", Position: []entry.Position{{Name: "module", Value: "other"}, {Name: "type", Value: "Reply"}}},
+	}
+	own, elsewhere := attributeCallers(e, stored, three)
 	if elsewhere != 3 {
 		t.Errorf("elsewhere = %d, want 3 (the two HTTP sites and client.Header)", elsewhere)
 	}
 	if len(own) != 3 || own[0].Line != 7 || own[1].Line != 120 || own[2].Line != 12 {
 		t.Errorf("own = %+v, want y.go:7 (names the type) then tail.go:120 (own directory) then run.go:12 (package qualifier)", own)
 	}
-	own, elsewhere = attributeCallers(e, stored, 1)
+	own, elsewhere = attributeCallers(e, stored, []entry.Entry{e})
 	if len(own) != 3 || elsewhere != 3 {
 		t.Errorf("declared once: own = %d elsewhere = %d, want the same three and 3 elsewhere", len(own), elsewhere)
 	}
-	if own, elsewhere := attributeCallers(e, nil, 1); own != nil || elsewhere != 0 {
+	if own, elsewhere := attributeCallers(e, nil, []entry.Entry{e}); own != nil || elsewhere != 0 {
 		t.Error("no sites, nothing")
 	}
 	// A root file's directory is ".", which no qualifier names.
 	root := entry.Entry{Name: "Run", Kind: "func", Path: "main.go"}
-	own, elsewhere = attributeCallers(root, []entry.Call{{Path: "pkg/a.go", Line: 1, Via: "."}, {Path: "b.go", Line: 2}}, 2)
+	own, elsewhere = attributeCallers(root, []entry.Call{{Path: "pkg/a.go", Line: 1, Via: "."}, {Path: "b.go", Line: 2}}, []entry.Entry{root, {Name: "Run", Kind: "func", Path: "pkg/a.go"}})
 	if len(own) != 1 || own[0].Line != 2 || elsewhere != 1 {
 		t.Errorf("root: own = %+v elsewhere = %d, want only the root-directory site", own, elsewhere)
 	}

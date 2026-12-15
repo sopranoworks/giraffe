@@ -186,6 +186,9 @@ class C {
 			t.Errorf("%d %s: recorded as a use", c.Line, c.Name)
 		}
 		got = append(got, fmt.Sprintf("%d call %s via=%s in=%s", c.Line, c.Name, c.Via, c.In))
+		if c.Self != (c.Via == "this") {
+			t.Errorf("%d %s: Self = %v for via=%q", c.Line, c.Name, c.Self, c.Via)
+		}
 	}
 	w := []string{
 		"3 call helper via= in=run",

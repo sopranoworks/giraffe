@@ -106,6 +106,21 @@ func TestExtract_Calls(t *testing.T) {
 	}
 }
 
+// A site qualified by `this` is marked Self; one qualified by another
+// name is not.
+func TestExtract_CallsThis(t *testing.T) {
+	_, cs := extract("A.scala", "p", []byte("package p\nclass A {\n  def run(): Unit = {\n    this.stop()\n    other.stop()\n  }\n  def stop(): Unit = ()\n}\n"))
+	got := map[string]bool{}
+	for _, c := range cs {
+		if c.Name == "stop" {
+			got[c.Via] = c.Self
+		}
+	}
+	if len(got) != 2 || !got["this"] || got["other"] {
+		t.Errorf("Self by qualifier = %v, want this only", got)
+	}
+}
+
 func TestIsTestFile(t *testing.T) {
 	for p, want := range map[string]bool{"m/src/test/scala/A.scala": true, "src/main/scala/A.scala": false, "x/FooSpec.scala": true, "src/multi-jvm/scala/B.scala": true} {
 		if isTestFile(p) != want {

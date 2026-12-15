@@ -339,7 +339,7 @@ func Gen[T any](v T) T { return v }
 		t.Fatalf("Extract: handled=%v err=%v", handled, err)
 	}
 	want := []entry.Call{
-		{Path: "internal/retry/calls.go", Name: "tallies", Line: 7, Via: "m", Text: "func (m *M) Tallies() *N        { return m.tallies }", In: "M.Tallies", Use: true}, // a field read is a use
+		{Path: "internal/retry/calls.go", Name: "tallies", Line: 7, Via: "m", Text: "func (m *M) Tallies() *N        { return m.tallies }", In: "M.Tallies", Use: true, Self: true}, // a field read is a use, through the method's own receiver
 		{Path: "internal/retry/calls.go", Name: "helper", Line: 11, Text: "helper()", In: "Run"},
 		{Path: "internal/retry/calls.go", Name: "Tallies", Line: 15, Via: "m", Text: "_ = m.tallies.Totalize(1) + m.Tallies().Totalize(2)", In: "Run"}, // line, then name: Tallies before Totalize
 		{Path: "internal/retry/calls.go", Name: "Totalize", Line: 15, Via: "tallies", Text: "_ = m.tallies.Totalize(1) + m.Tallies().Totalize(2)", In: "Run"},

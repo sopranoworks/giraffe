@@ -102,7 +102,7 @@ func (w *walker) callSites() []entry.Call {
 		}
 		calls = append(calls, entry.Call{
 			Path: w.path, Name: name, Line: line, Via: via, Test: w.test,
-			Text: lineText(w.lines, line), In: w.enclosing(line),
+			Text: lineText(w.lines, line), In: w.enclosing(line), Self: via == "this",
 		})
 	}
 	sort.SliceStable(calls, func(a, b int) bool {

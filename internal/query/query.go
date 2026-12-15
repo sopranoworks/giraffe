@@ -972,7 +972,7 @@ func WithCallers(e entry.Entry, src Entries) entry.Entry {
 	if !holdsValue(e.Kind) {
 		sites = callsOnly(sites)
 	}
-	e.Callers, e.CallersElsewhere = attributeCallers(e, sites, declarationsNamed(src, e.Name), declared(src, e.Name)...)
+	e.Callers, e.CallersElsewhere = attributeCallers(e, sites, declared(src, e.Name))
 	return e
 }
 
@@ -985,7 +985,7 @@ func References(e entry.Entry, src Entries) []entry.Call {
 	if e.Kind == entry.KindFile {
 		return nil
 	}
-	own, _ := attributeCallers(e, src.Callers(e.Name), declarationsNamed(src, e.Name), declared(src, e.Name)...)
+	own, _ := attributeCallers(e, src.Callers(e.Name), declared(src, e.Name))
 	return own
 }
 
@@ -1049,7 +1049,10 @@ func calleesOf(e entry.Entry, src Entries) ([]entry.Callee, int) {
 			in = p.Value + "." + e.Name
 		}
 	}
-	type called struct{ name, via string }
+	type called struct {
+		name, via string
+		self      bool
+	}
 	site := entry.Call{Path: e.Path, In: in}
 	var names []called
 	seen := map[string]bool{e.Name: true}
@@ -1058,7 +1061,7 @@ func calleesOf(e entry.Entry, src Entries) ([]entry.Callee, int) {
 			continue
 		}
 		seen[c.Name] = true
-		names = append(names, called{c.Name, c.Via})
+		names = append(names, called{c.Name, c.Via, c.Self})
 	}
 	var out []entry.Callee
 	more := 0
@@ -1067,7 +1070,7 @@ func calleesOf(e entry.Entry, src Entries) ([]entry.Callee, int) {
 			more += len(names) - i
 			break
 		}
-		site.Name, site.Via = n.name, n.via
+		site.Name, site.Via, site.Self = n.name, n.via, n.self
 		d, ok := declarationOf(src, site)
 		if !ok {
 			more++
@@ -1116,8 +1119,8 @@ func declarationOf(src Entries, c entry.Call) (entry.Entry, bool) {
 	return entry.Entry{}, false
 }
 
-// declared is every declaration of name in src (a name too short for
-// a trigram has none). Declarations are told apart by place, not
+// declared is every declaration of name in src (none for a name too
+// short for a trigram, which is looked up by no walk of the index). Declarations are told apart by place, not
 // dedupKey: three methods named alike in one file (an interface's
 // implementations) are three places a call could reach, not one.
 func declared(src Entries, name string) []entry.Entry {
@@ -1154,8 +1157,13 @@ func reaches(d entry.Entry, c entry.Call, found []entry.Entry) bool {
 	if c.Via != "" {
 		return namesDeclaration(d, c)
 	}
-	var fit, local, beside int
 	dir := path.Dir(c.Path)
+	if len(found) == 0 {
+		// A name too short to look up (declared): how many declare it
+		// is not known, and a bare call is d's only beside it.
+		return path.Dir(d.Path) == dir
+	}
+	var fit, local, beside int
 	for _, p := range found {
 		if !fits(p, c) {
 			continue
@@ -1221,20 +1229,31 @@ func ownerOf(in string) string {
 }
 
 // namesDeclaration reports whether the qualifier of c names d: one of
-// d's position values, d's directory (a package or module qualifier),
-// or a variable of the type the site lies in when that type is d's
-// (R: the enclosing method's own receiver; the call carries the
-// variable's name and not its type, so any lower-case qualifier inside
-// a method of d's owner passes).
+// d's position values whole, d's directory (a package or module
+// qualifier), or the site's own receiver (Call.Self) when the type the
+// site lies in is d's. The last word of a type's name is no name for
+// it here (namesValue reads it for ranking and for a map, where a
+// wrong guess costs a place, not a link).
 func namesDeclaration(d entry.Entry, c entry.Call) bool {
-	if namesPosition(d, c.Via) {
+	if namesWhole(d, c.Via) {
 		return true
 	}
 	if dir := path.Dir(d.Path); dir != "." && strings.EqualFold(c.Via, path.Base(dir)) {
 		return true
 	}
 	owner := ownerOf(c.In)
-	return owner != "" && c.Via[0] >= 'a' && c.Via[0] <= 'z' && namesPosition(d, owner)
+	return c.Self && owner != "" && namesWhole(d, owner)
+}
+
+// namesWhole reports whether name is one of e's position values,
+// compared case-insensitively.
+func namesWhole(e entry.Entry, name string) bool {
+	for _, p := range e.Position {
+		if strings.EqualFold(name, p.Value) {
+			return true
+		}
+	}
+	return false
 }
 
 // attributeCallers picks, from every site of the name, the ones that are
@@ -1246,19 +1265,12 @@ func namesDeclaration(d entry.Entry, c entry.Call) bool {
 // than once does. Every other site is a site of
 // the name under some other declaration, and printing five of them
 // said nothing about this one while filling the page's byte
-// budget. found are the declarations of the name when the caller has
-// them; without them the declarations beyond e are taken to lie elsewhere.
-// Matching is still by name and text, not
+// budget. found are the declarations of the name (declared). Matching is
+// still by name and text, not
 // by resolved type: an own site is a place to open, not a claim.
-func attributeCallers(e entry.Entry, calls []entry.Call, declarations int, found ...entry.Entry) (own []entry.Call, elsewhere int) {
+func attributeCallers(e entry.Entry, calls []entry.Call, found []entry.Entry) (own []entry.Call, elsewhere int) {
 	if len(calls) == 0 {
 		return nil, 0
-	}
-	if len(found) == 0 {
-		found = []entry.Entry{e}
-	}
-	for len(found) < declarations {
-		found = append(found, entry.Entry{Path: "\x00/", Name: e.Name, Kind: e.Kind})
 	}
 	for _, c := range calls {
 		if reaches(e, c, found) {

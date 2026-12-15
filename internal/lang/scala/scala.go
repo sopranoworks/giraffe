@@ -659,7 +659,7 @@ func (w *walker) site(name *sitter.Node, via string, at *sitter.Node, use bool) 
 		return
 	}
 	line := int(at.StartPosition().Row) + 1
-	w.calls = append(w.calls, entry.Call{Path: w.path, Name: nm, Line: line, Via: via, Test: w.test, Text: w.line(line - 1), Use: use})
+	w.calls = append(w.calls, entry.Call{Path: w.path, Name: nm, Line: line, Via: via, Test: w.test, Text: w.line(line - 1), Use: use, Self: via == "this"})
 }
 
 // qualifier is the last name in n: the identifier itself, the field a

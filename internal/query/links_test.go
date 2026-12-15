@@ -36,6 +36,11 @@ func TestReaches(t *testing.T) {
 		{"Q owner names a member", []entry.Entry{member("Open", "method", "pkg/box/box.go", "Box"), member("Open", "method", "pkg/lid/lid.go", "Lid")},
 			entry.Call{Path: "cmd/run/run.go", Via: "Box"}, []bool{true, false}},
 
+		{"Q the last word of a type's name is no name for it", []entry.Entry{member("Post", "method", "p/paper.go", "PaperLedger")},
+			entry.Call{Path: "p/use.go", Via: "ledger"}, []bool{false}},
+		{"Q the whole name, in any case", []entry.Entry{member("Post", "method", "p/paper.go", "PaperLedger")},
+			entry.Call{Path: "p/use.go", Via: "paperLedger"}, []bool{true}},
+
 		// L: a bare call goes to what its own file declares and to no other.
 		{"L own file", []entry.Entry{top("prime", "t/one.ts"), top("prime", "t/two.ts")},
 			entry.Call{Path: "t/one.ts"}, []bool{true, false}},
@@ -48,11 +53,15 @@ func TestReaches(t *testing.T) {
 
 		// R: a variable inside a method of the declaration's owner.
 		{"R inside a method of the owner", []entry.Entry{member("Header", "field", "cmd/tail/tail.go", "TailOptions"), member("Header", "field", "client/c.go", "Client")},
-			entry.Call{Path: "cmd/tail/tail.go", Via: "o", In: "TailOptions.Run", Use: true}, []bool{true, false}},
+			entry.Call{Path: "cmd/tail/tail.go", Via: "o", In: "TailOptions.Run", Use: true, Self: true}, []bool{true, false}},
+		{"R another variable inside a method of the owner", []entry.Entry{member("Header", "field", "cmd/tail/tail.go", "TailOptions")},
+			entry.Call{Path: "cmd/tail/tail.go", Via: "h", In: "TailOptions.Run", Use: true}, []bool{false}},
+		{"R this inside a method of the owner", []entry.Entry{member("open", "method", "src/box.ts", "Box"), member("open", "method", "src/lid.ts", "Lid")},
+			entry.Call{Path: "src/box.ts", Via: "this", In: "Box.close", Self: true}, []bool{true, false}},
 		{"R inside a method of another type", []entry.Entry{member("Header", "field", "cmd/tail/tail.go", "TailOptions")},
-			entry.Call{Path: "cmd/tail/tail.go", Via: "o", In: "Other.Run", Use: true}, []bool{false}},
+			entry.Call{Path: "cmd/tail/tail.go", Via: "o", In: "Other.Run", Use: true, Self: true}, []bool{false}},
 		{"R inside a function", []entry.Entry{member("Header", "field", "cmd/tail/tail.go", "TailOptions")},
-			entry.Call{Path: "cmd/tail/tail.go", Via: "o", In: "Run", Use: true}, []bool{false}},
+			entry.Call{Path: "cmd/tail/tail.go", Via: "o", In: "Run", Use: true, Self: true}, []bool{false}},
 
 		// K: the kind must fit.
 		{"K bare call and a method", []entry.Entry{member("Hatch", "method", "p/c.go", "Nest"), top("Hatch", "p/s.go")},
@@ -85,5 +94,27 @@ func TestDeclarationOfQualifier(t *testing.T) {
 	}
 	if _, ok := declarationOf(src, entry.Call{Name: "limits", Path: "app/run.go", Via: "Box"}); !ok {
 		t.Error("Box.limits not placed")
+	}
+}
+
+// TestWithCallsSelf: a body's call through its own receiver is placed
+// at the owner's method, though the name is declared on two types; a
+// call through another variable of the same name-shape is not.
+func TestWithCallsSelf(t *testing.T) {
+	sites := []entry.Call{
+		{Path: "src/box.ts", Name: "close", Line: 3, Via: "this", Self: true, In: "Box.run"},
+		{Path: "src/box.ts", Name: "flush", Line: 4, Via: "b", In: "Box.run"},
+	}
+	src := Slice([]entry.Entry{
+		{Name: "run", Kind: "method", Path: "src/box.ts", Line: 1, EndLine: 9, Position: []entry.Position{{Name: "module", Value: "src"}, {Name: "class", Value: "Box"}}, Callers: sites},
+		{Name: "close", Kind: "method", Path: "src/box.ts", Line: 11, Position: []entry.Position{{Name: "module", Value: "src"}, {Name: "class", Value: "Box"}}},
+		{Name: "close", Kind: "method", Path: "src/lid.ts", Line: 2, Position: []entry.Position{{Name: "module", Value: "src"}, {Name: "class", Value: "Lid"}}},
+		{Name: "flush", Kind: "method", Path: "src/box.ts", Line: 15, Position: []entry.Position{{Name: "module", Value: "src"}, {Name: "class", Value: "Box"}}},
+		{Name: "flush", Kind: "method", Path: "src/lid.ts", Line: 6, Position: []entry.Position{{Name: "module", Value: "src"}, {Name: "class", Value: "Lid"}}},
+	})
+	run := entry.Entry{Name: "run", Kind: "method", Path: "src/box.ts", Line: 1, EndLine: 9, Position: []entry.Position{{Name: "module", Value: "src"}, {Name: "class", Value: "Box"}}}
+	got := WithCalls(run, src)
+	if len(got.Calls) != 1 || got.Calls[0].Name != "close" || got.Calls[0].Path != "src/box.ts" || got.CallsMore != 1 {
+		t.Errorf("calls %+v more %d, want close at Box and flush counted, not placed", got.Calls, got.CallsMore)
 	}
 }

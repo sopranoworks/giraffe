@@ -244,6 +244,12 @@ type Call struct {
 	// field's are its uses, and where a name is both, a page lists
 	// calls under callers: and uses under uses:.
 	Use bool
+	// Self is whether Via is the receiver of the declaration the site
+	// lies in: the receiver variable of a Go method (`o` in
+	// `func (o *T) Run`), `this` in TypeScript or Scala. A site
+	// qualified by its own receiver reaches the members of that
+	// declaration's owner.
+	Self bool
 }
 
 // Callee is a declaration a body calls, as Entry.Calls lists it: the

@@ -405,10 +405,11 @@ func TestEncodeCalls_RoundTrip(t *testing.T) {
 	in := []entry.Call{
 		{Path: "station.go", Name: "Totalize", Line: 2140, Via: "tallies", Text: "m.tallies.Totalize(len(c.consignments))"},
 		{Path: "internal/shop/accounting.go", Name: "Totalize", Line: 117, Via: "Tallies", Text: "ms.supplier.Tallies().Totalize()"},
+		{Path: "internal/shop/box.go", Name: "Open", Line: 5, Via: "b", Text: "b.Open()", In: "Box.Close", Self: true},
 		{Path: "x.go", Name: "Totalize", Line: 1, Text: "a\tb"}, // a literal tab, folded to a space by sanitize
 	}
 	want := append([]entry.Call(nil), in...)
-	want[2].Text = "a b"
+	want[3].Text = "a b"
 	out := decodeCalls(encodeCalls(in))
 	if len(out) != len(want) {
 		t.Fatalf("round trip: %+v", out)

@@ -50,7 +50,7 @@ const storeFilename = "store.bolt"
 // A change in what an encoded field means is a change of shape too: an
 // index that decoded fine but held ranges computed the old way would
 // keep them for every file that has not changed since.
-const schemaVersion = "18" // 3: EndLine joined the entry encoding; 4: Line starts at the doc comment; 5: DocText joined it; 6: Test joined it; 7: the calls and callers buckets; 8: Call.Text and Call.In; 9: callers keyed by name and path; 10: Call.Use; 12: uses kept only under constants and variables, its own store beside 10 and 11; 13: a nested project is named by its path; 14: Owner, Signature, Params and Extends; 15: Typed and Body; 16: Go and TypeScript fill Signature, Params and (TypeScript) Extends; 17: a TypeScript string literal one token of a signature; 18: TypeScript type-literal members separated by ";", a separator before a closing bracket dropped
+const schemaVersion = "19" // 3: EndLine joined the entry encoding; 4: Line starts at the doc comment; 5: DocText joined it; 6: Test joined it; 7: the calls and callers buckets; 8: Call.Text and Call.In; 9: callers keyed by name and path; 10: Call.Use; 12: uses kept only under constants and variables, its own store beside 10 and 11; 13: a nested project is named by its path; 14: Owner, Signature, Params and Extends; 15: Typed and Body; 16: Go and TypeScript fill Signature, Params and (TypeScript) Extends; 17: a TypeScript string literal one token of a signature; 18: TypeScript type-literal members separated by ";", a separator before a closing bracket dropped; 19: Call.Self
 
 var (
 	bucketMeta         = []byte("meta")
@@ -606,7 +606,7 @@ func (s *Store) Reaches() map[string]Reach {
 			call, use := false, false
 			for _, l := range bytes.Split(v, []byte{'\n'}) {
 				f := bytes.Split(l, []byte{'\t'})
-				if len(f) != 8 || string(f[4]) == "1" {
+				if len(f) != 9 || string(f[4]) == "1" {
 					continue
 				}
 				if string(f[7]) == "1" {
@@ -701,6 +701,8 @@ func encodeCalls(calls []entry.Call) []byte {
 		b.WriteString(sanitize(c.In))
 		b.WriteByte('\t')
 		b.WriteString(encodeBool(c.Use))
+		b.WriteByte('\t')
+		b.WriteString(encodeBool(c.Self))
 	}
 	return []byte(b.String())
 }
@@ -713,14 +715,14 @@ func decodeCalls(v []byte) []entry.Call {
 	calls := make([]entry.Call, 0, len(lines))
 	for _, l := range lines {
 		f := strings.Split(l, "\t")
-		if len(f) != 8 {
+		if len(f) != 9 {
 			continue
 		}
 		line, err := strconv.Atoi(f[2])
 		if err != nil {
 			continue
 		}
-		calls = append(calls, entry.Call{Path: f[0], Name: f[1], Line: line, Via: f[3], Test: f[4] == "1", Text: f[5], In: f[6], Use: f[7] == "1"})
+		calls = append(calls, entry.Call{Path: f[0], Name: f[1], Line: line, Via: f[3], Test: f[4] == "1", Text: f[5], In: f[6], Use: f[7] == "1", Self: f[8] == "1"})
 	}
 	return calls
 }

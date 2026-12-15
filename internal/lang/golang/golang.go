@@ -253,7 +253,7 @@ func callSites(filePath string, file *ast.File, fset *token.FileSet, test bool, 
 	// The declaration each call is inside (Call.In): every FuncDecl's
 	// range and its name, a method as Type.Name.
 	type span struct {
-		name       string
+		name, recv string // recv: the receiver's variable, "" when the method names none
 		from, upto int
 	}
 	var spans []span
@@ -262,21 +262,24 @@ func callSites(filePath string, file *ast.File, fset *token.FileSet, test bool, 
 		if !ok || fd.Body == nil {
 			continue
 		}
-		name := fd.Name.Name
+		name, recv := fd.Name.Name, ""
 		if fd.Recv != nil && len(fd.Recv.List) > 0 {
 			if r := receiverName(fd.Recv.List[0].Type); r != "" {
 				name = r + "." + name
 			}
-		}
-		spans = append(spans, span{name, fset.Position(fd.Pos()).Line, fset.Position(fd.End()).Line})
-	}
-	enclosing := func(line int) string {
-		for _, s := range spans {
-			if line >= s.from && line <= s.upto {
-				return s.name
+			if ns := fd.Recv.List[0].Names; len(ns) == 1 && ns[0].Name != "_" {
+				recv = ns[0].Name
 			}
 		}
-		return ""
+		spans = append(spans, span{name, recv, fset.Position(fd.Pos()).Line, fset.Position(fd.End()).Line})
+	}
+	enclosing := func(line int) (string, string) {
+		for _, s := range spans {
+			if line >= s.from && line <= s.upto {
+				return s.name, s.recv
+			}
+		}
+		return "", ""
 	}
 	var calls []entry.Call
 	// A selector that is what a call calls is the call's site, not a
@@ -299,7 +302,8 @@ func callSites(filePath string, file *ast.File, fset *token.FileSet, test bool, 
 				return true // the line is the place; a second call of the name on it adds nothing
 			}
 			seen[at] = true
-			calls = append(calls, entry.Call{Path: filePath, Name: name, Line: at.line, Via: via, Test: test, Text: lineText(lines, at.line), In: enclosing(at.line)})
+			in, recv := enclosing(at.line)
+			calls = append(calls, entry.Call{Path: filePath, Name: name, Line: at.line, Via: via, Test: test, Text: lineText(lines, at.line), In: in, Self: via != "" && via == recv})
 		case *ast.SelectorExpr:
 			// A selected name that is not called — read, set
 			// or its address taken, a package's exported name referred
@@ -313,7 +317,9 @@ func callSites(filePath string, file *ast.File, fset *token.FileSet, test bool, 
 				return true
 			}
 			seen[at] = true
-			calls = append(calls, entry.Call{Path: filePath, Name: name, Line: at.line, Via: lastIdent(x.X), Test: test, Text: lineText(lines, at.line), In: enclosing(at.line), Use: true})
+			in, recv := enclosing(at.line)
+			via := lastIdent(x.X)
+			calls = append(calls, entry.Call{Path: filePath, Name: name, Line: at.line, Via: via, Test: test, Text: lineText(lines, at.line), In: in, Use: true, Self: via != "" && via == recv})
 		}
 		return true
 	})
@@ -346,7 +352,8 @@ func callSites(filePath string, file *ast.File, fset *token.FileSet, test bool, 
 				return true
 			}
 			seen[at] = true
-			calls = append(calls, entry.Call{Path: filePath, Name: x.Name, Line: at.line, Test: test, Text: lineText(lines, at.line), In: enclosing(at.line), Use: true})
+			in, _ := enclosing(at.line)
+			calls = append(calls, entry.Call{Path: filePath, Name: x.Name, Line: at.line, Test: test, Text: lineText(lines, at.line), In: in, Use: true})
 		}
 		return true
 	})
