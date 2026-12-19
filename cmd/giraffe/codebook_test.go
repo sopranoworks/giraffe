@@ -13,7 +13,7 @@ func TestCodebook_FindAndDump(t *testing.T) {
 	dir := t.TempDir()
 	for p, c := range map[string]string{
 		"widgets/widgets.cb": "Package widgets.core\n\n/// A widget in the pool.\nType Widget {\n  id: Int\n}\n\n" +
-			"Request WidgetPool[1](id: Int) : Idle => WidgetReply(id: Int)\n\nResponse WidgetReply[2](id: Int)\n",
+			"Request WidgetPool[1](id: Int) : Idle => WidgetReply(size: Int)\n\nResponse WidgetReply[2](id: Int)\n",
 		"widgets/broken.cb": "Package widgets.core\n\nType Gadget {\n  id: Int\n}\n\nType Spoiled {\n  id Int ]\n}\n\nType GadgetTwo {\n  id: Int\n}\n",
 	} {
 		os.MkdirAll(filepath.Join(dir, filepath.Dir(p)), 0o755)

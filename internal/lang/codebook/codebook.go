@@ -13,6 +13,7 @@ package codebook
 
 import (
 	"path"
+	"strconv"
 	"strings"
 
 	"github.com/antlr4-go/antlr/v4"
@@ -90,7 +91,7 @@ func roleOf(kind string) string {
 	switch kind {
 	case "constant":
 		return entry.RoleValue
-	case "param", "field", "element", "case":
+	case "param", "result", "field", "embed", "element", "case":
 		return entry.RoleData
 	}
 	return entry.RoleType
@@ -260,8 +261,9 @@ func (w *walker) docAbove(line int) (string, int, bool) {
 }
 
 // add lists a declaration: its name token, the tokens it spans and the
-// types it is nested in, outermost first. sig is its signature.
-func (w *walker) add(kind string, name, from, to antlr.Token, own []string, sig string) {
+// types it is nested in, outermost first. sig is its signature; pairs are
+// position pairs it carries beyond its owner's, nil for none.
+func (w *walker) add(kind string, name, from, to antlr.Token, own []string, sig string, pairs []entry.Position) {
 	if name == nil || from == nil || to == nil {
 		return
 	}
@@ -296,6 +298,7 @@ func (w *walker) add(kind string, name, from, to antlr.Token, own []string, sig 
 		e.Position = append(e.Position, entry.Position{Name: "type", Value: own[len(own)-1]})
 		e.Owner = strings.Join(own, ".")
 	}
+	e.Position = append(e.Position, pairs...)
 	w.out = append(w.out, e)
 }
 
@@ -333,17 +336,17 @@ func (w *walker) walk(n antlr.Tree) {
 		return
 	case "constant_defs":
 		for _, c := range w.rulesOf(n, "constant_def") {
-			w.add("constant", first(c, tID), first(c, tID), c.GetStop(), nil, "")
+			w.add("constant", first(c, tID), first(c, tID), c.GetStop(), nil, "", nil)
 		}
 		return
 	case "stateset_defs":
 		for _, c := range w.rulesOf(n, "stateset_def") {
-			w.add("stateset", first(c, tSSID), first(c, tSSID), c.GetStop(), nil, "")
+			w.add("stateset", first(c, tSSID), first(c, tSSID), c.GetStop(), nil, "", nil)
 		}
 		return
 	case "external_defs":
 		for _, c := range w.rulesOf(n, "external_def") {
-			w.add("external", first(c, tID, tSSID), c.GetStart(), c.GetStop(), nil, "")
+			w.add("external", first(c, tID, tSSID), c.GetStart(), c.GetStop(), nil, "", nil)
 		}
 		return
 	}
@@ -365,7 +368,7 @@ func (w *walker) packageDef(n antlr.Tree) {
 // simple lists a declaration named by the identifier after its keyword.
 func (w *walker) simple(n antlr.ParserRuleContext, kind string, keyword int) {
 	k := first(n, keyword)
-	w.add(kind, nameAfter(n, k, tID), k, n.GetStop(), nil, "")
+	w.add(kind, nameAfter(n, k, tID), k, n.GetStop(), nil, "", nil)
 }
 
 // customType lists a Type, a Dispatch Type or a Reference Type, its
@@ -384,7 +387,7 @@ func (w *walker) customType(n antlr.ParserRuleContext, own []string) {
 		kind = "reference"
 	}
 	if len(own) == 0 {
-		w.add(kind, name, n.GetStart(), n.GetStop(), nil, "")
+		w.add(kind, name, n.GetStart(), n.GetStop(), nil, "", nil)
 	}
 	in := append(append([]string{}, own...), ident(name))
 	for _, l := range w.rulesOf(n, "type_def_list") {
@@ -396,7 +399,7 @@ func (w *walker) customType(n antlr.ParserRuleContext, own []string) {
 			if cn == nil {
 				continue
 			}
-			w.add("case", cn, c.GetStart(), c.GetStop(), in, "")
+			w.add("case", cn, c.GetStart(), c.GetStop(), in, "", nil)
 			w.customType(t, in)
 		}
 	}
@@ -405,8 +408,13 @@ func (w *walker) customType(n antlr.ParserRuleContext, own []string) {
 // fields lists the fields of a type_def_list under the types in own.
 func (w *walker) fields(list antlr.ParserRuleContext, own []string) {
 	for _, f := range w.rulesOf(list, "type_def") {
+		if ts := tokens(f); len(ts) > 0 && (ts[0].GetTokenType() == cbgrammar.CodebookParserCLN || ts[0].GetTokenType() == cbgrammar.CodebookParserASTRSK) {
+			// `: Type` or `*: Type`: no name of its own, its identifier is its type
+			w.add("embed", nameAfter(f, ts[0], tID), ts[0], f.GetStop(), own, w.sig(ts[0], f.GetStop()), nil)
+			continue
+		}
 		id := first(f, tID)
-		w.add("field", id, id, f.GetStop(), own, "")
+		w.add("field", id, id, f.GetStop(), own, w.sig(id, f.GetStop()), nil)
 	}
 }
 
@@ -416,11 +424,11 @@ func (w *walker) enum(n antlr.ParserRuleContext) {
 	if name == nil {
 		return
 	}
-	w.add("enum", name, kw, n.GetStop(), nil, "")
+	w.add("enum", name, kw, n.GetStop(), nil, "", nil)
 	for _, l := range w.rulesOf(n, "enum_elements") {
 		for _, e := range w.rulesOf(l, "enum_element") {
 			id := first(e, tID)
-			w.add("element", id, id, e.GetStop(), []string{ident(name)}, "")
+			w.add("element", id, id, e.GetStop(), []string{ident(name)}, w.sig(id, e.GetStop()), nil)
 		}
 	}
 }
@@ -431,44 +439,85 @@ func (w *walker) bits(n antlr.ParserRuleContext) {
 	if name == nil {
 		return
 	}
-	w.add("bits", name, kw, n.GetStop(), nil, "")
+	w.add("bits", name, kw, n.GetStop(), nil, "", nil)
 	for _, l := range w.rulesOf(n, "bits_elements") {
 		ts := tokens(l)
 		for i, t := range ts {
 			if t.GetTokenType() == tID && i+2 < len(ts) {
-				w.add("element", t, t, ts[i+2], []string{ident(name)}, "")
+				w.add("element", t, t, ts[i+2], []string{ident(name)}, w.sig(t, ts[i+2]), nil)
 			}
 		}
 	}
 }
 
-// message lists a Protocol, Request, Response or Notificaiton and its
-// parameters. A request's signature is its text up to the arrow, a
-// response's is the whole declaration.
+// message lists a Protocol, Request, Response or Notificaiton, its
+// parameters and, for a request, the fields of its answer. Its own name
+// is the identifier before its [cmdid] or, with none, before its
+// parenthesis; one before that is a header, kept as a position pair on
+// the message and its members. The signature is the whole declaration,
+// the answer included.
 func (w *walker) message(n antlr.ParserRuleContext) {
 	kw := first(n, cbgrammar.CodebookParserPROTOCOL, cbgrammar.CodebookParserREQUEST,
 		cbgrammar.CodebookParserRESPONSE, cbgrammar.CodebookParserNOTIFICATION)
 	if kw == nil {
 		return
 	}
-	name := nameAfter(n, kw, tID)
-	if name == nil {
+	var name, header antlr.Token
+	seen := false
+	for _, t := range tokens(n) {
+		if t == kw {
+			seen = true
+			continue
+		}
+		if !seen {
+			continue
+		}
+		if ty := t.GetTokenType(); ty == cbgrammar.CodebookParserRBB || ty == cbgrammar.CodebookParserPRB {
+			break
+		}
+		header, name = name, t
+	}
+	if name == nil || name.GetTokenType() != tID {
 		return
 	}
-	sig := w.text(kw, n.GetStop())
-	if arrow := first(n, cbgrammar.CodebookParserTHEN); arrow != nil && arrow.GetStart() > kw.GetStart() {
-		sig = strings.TrimSpace(string(w.src[kw.GetStart():arrow.GetStart()]))
-		sig = strings.Join(strings.Fields(sig), " ")
+	if header != nil && header.GetTokenType() != tID {
+		header = nil
 	}
-	w.add(strings.ToLower(kw.GetText()), name, kw, n.GetStop(), nil, sig)
+	var base []entry.Position
+	if header != nil {
+		base = []entry.Position{{Name: "header", Value: ident(header)}}
+	}
+	own := []string{ident(name)}
+	w.add(strings.ToLower(kw.GetText()), name, kw, n.GetStop(), nil, w.sig(kw, n.GetStop()), base)
+	w.params(n, "param", own, base)
+	for _, t := range w.rulesOf(n, "then_response") {
+		for i, b := range w.rulesOf(t, "response_body") {
+			answer := append(append([]entry.Position{}, base...), entry.Position{Name: "answer", Value: strconv.Itoa(i + 1)})
+			w.params(b, "result", own, answer)
+		}
+	}
+}
+
+// params lists the parameters of n's param_list as members of kind, each
+// carrying pairs.
+func (w *walker) params(n antlr.ParserRuleContext, kind string, own []string, pairs []entry.Position) {
 	for _, l := range w.rulesOf(n, "param_list") {
 		for _, ps := range w.rulesOf(l, "params") {
 			for _, p := range w.rulesOf(ps, "param") {
 				id := first(p, tID)
-				w.add("param", id, id, p.GetStop(), []string{ident(name)}, "")
+				w.add(kind, id, id, p.GetStop(), own, w.sig(id, p.GetStop()), pairs)
 			}
 		}
 	}
+}
+
+// sig is the source from one token to another, spacing normalised;
+// "" when either is missing.
+func (w *walker) sig(from, to antlr.Token) string {
+	if from == nil || to == nil {
+		return ""
+	}
+	return w.text(from, to)
 }
 
 // header lists a RequestHeader, an InternalRequestHeader or a
@@ -488,7 +537,7 @@ func (w *walker) header(n antlr.ParserRuleContext) {
 			if end == nil {
 				end = n.GetStop()
 			}
-			w.add(kind, name, kw, end, nil, "")
+			w.add(kind, name, kw, end, nil, "", nil)
 			for _, l := range w.rulesOf(n, "type_def_list") {
 				w.fields(l, []string{ident(name)})
 			}
@@ -503,7 +552,7 @@ func (w *walker) header(n antlr.ParserRuleContext) {
 		if kw.GetTokenType() == cbgrammar.CodebookParserRESPONSE_HEADER {
 			from = kw
 		}
-		w.add("responseheader", name, from, b.GetStop(), nil, "")
+		w.add("responseheader", name, from, b.GetStop(), nil, "", nil)
 		for _, l := range w.rulesOf(b, "type_def_list") {
 			w.fields(l, []string{ident(name)})
 		}

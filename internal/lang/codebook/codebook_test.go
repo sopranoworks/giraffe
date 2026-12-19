@@ -63,9 +63,9 @@ InternalRequestHeader InnerHead { id: Int } => InnerReply { status: Int }
 ResponseHeader Tail { status: Int }
 
 /// Adds a widget.
-Request WidgetPool[1](id: Int, label: VString) : Idle => WidgetReply(id: Int)
+Request WidgetPool[1](id: Int, label: VString) : Idle => WidgetReply(size: Int)
 
-Protocol WidgetCount[2](id: Int) : * => WidgetCounted(id: Int)
+Protocol WidgetCount[2](id: Int) : * => WidgetCounted(total: Int)
 
 Response WidgetReply[3](id: Int)
 
@@ -123,8 +123,10 @@ func TestExtract_Declarations(t *testing.T) {
 		{"WidgetPool", "", "request", entry.RoleType, 55, 56},
 		{"id", "WidgetPool", "param", entry.RoleData, 56, 56},
 		{"label", "WidgetPool", "param", entry.RoleData, 56, 56},
+		{"size", "WidgetPool", "result", entry.RoleData, 56, 56},
 		{"WidgetCount", "", "protocol", entry.RoleType, 58, 58},
 		{"id", "WidgetCount", "param", entry.RoleData, 58, 58},
+		{"total", "WidgetCount", "result", entry.RoleData, 58, 58},
 		{"WidgetReply", "", "response", entry.RoleType, 60, 60},
 		{"id", "WidgetReply", "param", entry.RoleData, 60, 60},
 		{"WidgetGone", "", "notificaiton", entry.RoleType, 62, 62},
@@ -166,14 +168,14 @@ func TestExtract_Declarations(t *testing.T) {
 	}
 }
 
-// A request's signature is its text up to the arrow; a response's is
-// the whole declaration.
+// A request's signature is its whole declaration, its answer included,
+// as a response's is.
 func TestExtract_Signatures(t *testing.T) {
 	es, _, _ := extract("w/widgets.cb", "p", []byte(widgets))
 	got := byName(es)
 	for name, want := range map[string]string{
-		"WidgetPool/":  "Request WidgetPool[1](id: Int, label: VString) : Idle",
-		"WidgetCount/": "Protocol WidgetCount[2](id: Int) : *",
+		"WidgetPool/":  "Request WidgetPool[1](id: Int, label: VString) : Idle => WidgetReply(size: Int)",
+		"WidgetCount/": "Protocol WidgetCount[2](id: Int) : * => WidgetCounted(total: Int)",
 		"WidgetReply/": "Response WidgetReply[3](id: Int)",
 		"WidgetGone/":  "Notificaiton WidgetGone[4](id: Int)",
 	} {
