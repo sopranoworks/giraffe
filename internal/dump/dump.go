@@ -1,7 +1,7 @@
 // Package dump writes everything giraffe knows about a tree as one
-// fact per line: the repository's tree-sitter and
-// go/parser parse as a ctags-like list, fixed tab-separated columns the
-// same for every language, to grep, cut, join or diff.
+// fact per line: the repository's parse (tree-sitter, go/parser, and
+// ANTLR for Codebook) as a ctags-like list, fixed tab-separated columns
+// the same for every language, to grep, cut, join or diff.
 package dump
 
 import (
@@ -85,7 +85,13 @@ type Summary struct {
 	// NotParsed counts the unparsed files by extension ("" for none).
 	NotParsed                    map[string]int
 	Excluded, Binary, Submodules int
+	// SyntaxErrors counts, by extension, the syntax errors the parser
+	// of a file it did read reported, and the files they were in.
+	SyntaxErrors map[string]SyntaxErrors
 }
+
+// SyntaxErrors is the syntax errors of the files of one extension.
+type SyntaxErrors struct{ Errors, Files int }
 
 // Filter keeps the lines whose lang and kind columns equal Lang and
 // Kind and whose path starts with Path; an empty field keeps every line.
@@ -123,6 +129,7 @@ type row struct {
 // lines are the whole tree.
 func Write(w io.Writer, entries []entry.Entry, calls []entry.Call, read func(path string) ([]byte, error), f Filter, t Tree) (sum Summary, err error) {
 	sum.NotParsed = map[string]int{}
+	sum.SyntaxErrors = map[string]SyntaxErrors{}
 	langOf, projectOf := map[string]string{}, map[string]string{}
 	for _, e := range entries {
 		if e.Kind == entry.KindFile {
@@ -142,6 +149,14 @@ func Write(w io.Writer, entries []entry.Entry, calls []entry.Call, read func(pat
 		}
 		if !t.Parsers[l] {
 			sum.NotParsed[path.Ext(p)]++
+		}
+	}
+	for _, e := range entries {
+		if e.Kind == entry.KindFile && e.SyntaxErrors > 0 && strings.HasPrefix(e.Path, f.Path) {
+			c := sum.SyntaxErrors[path.Ext(e.Path)]
+			c.Errors += e.SyntaxErrors
+			c.Files++
+			sum.SyntaxErrors[path.Ext(e.Path)] = c
 		}
 	}
 	var rows []row
@@ -282,7 +297,33 @@ func (s Summary) NotParsedLine() string {
 	if s.Binary > 0 {
 		line += " (" + strconv.Itoa(s.Excluded) + " by a path rule, " + strconv.Itoa(s.Binary) + " binary)"
 	}
-	return line
+	return line + s.syntaxErrorsLine()
+}
+
+// syntaxErrorsLine is the files read with syntax errors, by extension,
+// most errors first: "\tsyntax errors: 2 in 1 .cb" is two errors in one
+// .cb file. Empty when there were none.
+func (s Summary) syntaxErrorsLine() string {
+	var exts []string
+	for e := range s.SyntaxErrors {
+		exts = append(exts, e)
+	}
+	sort.Slice(exts, func(i, j int) bool {
+		a, b := s.SyntaxErrors[exts[i]], s.SyntaxErrors[exts[j]]
+		if a.Errors != b.Errors {
+			return a.Errors > b.Errors
+		}
+		return exts[i] < exts[j]
+	})
+	var parts []string
+	for _, e := range exts {
+		c := s.SyntaxErrors[e]
+		parts = append(parts, strconv.Itoa(c.Errors)+" in "+strconv.Itoa(c.Files)+" "+e)
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "\tsyntax errors: " + strings.Join(parts, ", ")
 }
 
 func plural(n int, word string) string {

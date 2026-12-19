@@ -1306,7 +1306,7 @@ func (st searchState) declarationLines(e entry.Entry) ([]string, bool) {
 // site now carries its own line, not just its place,
 // so this says it is already there.
 const helpText = `giraffe: an index of this repo's declarations and files (Go,
-TypeScript, Scala).
+TypeScript, Scala, Codebook).
 
   giraffe find <word>...  entries whose name, doc or path has <word>,
     closest first; several: two or more first

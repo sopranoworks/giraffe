@@ -72,7 +72,7 @@ type Entry struct {
 
 	// Owner is the path of the types a declaration is nested in,
 	// outermost first, joined by "." ("Outer.Inner"), for a language
-	// module that reads nested types (Scala); "" for a
+	// module that reads nested types (Scala, Codebook); "" for a
 	// top-level declaration and for a module that does not set it,
 	// whose owner, when it has one, is its second Position pair.
 	Owner string
@@ -127,6 +127,11 @@ type Entry struct {
 	// Left zero-valued on declaration entries; nothing reads them there.
 	Size      int64
 	DeclCount int
+	// SyntaxErrors is how many syntax errors the language module's
+	// parser reported in the file, for a module whose parser reports
+	// them (Codebook's); the declarations it still read are listed.
+	// Only meaningful on a Kind==KindFile entry; 0 elsewhere.
+	SyntaxErrors int
 
 	// Line is the 1-based source line the declaration's range starts
 	// at: its doc comment's first line when it has one directly above

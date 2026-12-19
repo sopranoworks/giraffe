@@ -52,8 +52,10 @@ Go modules giraffe depends on. They are not copied into this repository;
 
 | module | version | licence | copyright |
 |---|---|---|---|
+| github.com/antlr4-go/antlr/v4 | v4.13.1 | BSD-3-Clause | Copyright (c) 2012-2023 The ANTLR Project |
 | github.com/mattn/go-pointer | v0.0.1 | MIT | Copyright (c) 2019 Yasuhiro Matsumoto |
 | github.com/tree-sitter/go-tree-sitter | v0.25.0 | MIT | Copyright (c) 2024 Amaan Qureshi |
 | github.com/tree-sitter/tree-sitter-scala | v0.26.14 | MIT | Copyright (c) 2018 Max Brunsfeld and GitHub |
 | go.etcd.io/bbolt | v1.5.0 | MIT | Copyright (c) 2013 Ben Johnson |
+| golang.org/x/exp | v0.0.0-20240506185415-9bf2ced13842 | BSD-3-Clause | Copyright (c) 2009 The Go Authors |
 | golang.org/x/sys | v0.45.0 | BSD-3-Clause | Copyright 2009 The Go Authors |

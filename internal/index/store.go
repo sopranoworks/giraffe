@@ -50,7 +50,7 @@ const storeFilename = "store.bolt"
 // A change in what an encoded field means is a change of shape too: an
 // index that decoded fine but held ranges computed the old way would
 // keep them for every file that has not changed since.
-const schemaVersion = "20" // 3: EndLine joined the entry encoding; 4: Line starts at the doc comment; 5: DocText joined it; 6: Test joined it; 7: the calls and callers buckets; 8: Call.Text and Call.In; 9: callers keyed by name and path; 10: Call.Use; 12: uses kept only under constants and variables, its own store beside 10 and 11; 13: a nested project is named by its path; 14: Owner, Signature, Params and Extends; 15: Typed and Body; 16: Go and TypeScript fill Signature, Params and (TypeScript) Extends; 17: a TypeScript string literal one token of a signature; 18: TypeScript type-literal members separated by ";", a separator before a closing bracket dropped; 19: Call.Self; 20: Role and OwnerIsPackage
+const schemaVersion = "21" // 3: EndLine joined the entry encoding; 4: Line starts at the doc comment; 5: DocText joined it; 6: Test joined it; 7: the calls and callers buckets; 8: Call.Text and Call.In; 9: callers keyed by name and path; 10: Call.Use; 12: uses kept only under constants and variables, its own store beside 10 and 11; 13: a nested project is named by its path; 14: Owner, Signature, Params and Extends; 15: Typed and Body; 16: Go and TypeScript fill Signature, Params and (TypeScript) Extends; 17: a TypeScript string literal one token of a signature; 18: TypeScript type-literal members separated by ";", a separator before a closing bracket dropped; 19: Call.Self; 20: Role and OwnerIsPackage; 21: SyntaxErrors
 
 var (
 	bucketMeta         = []byte("meta")
@@ -1372,21 +1372,23 @@ func encodeEntry(e entry.Entry) []byte {
 		sanitize(e.Body),
 		sanitize(e.Role),
 		encodeBool(e.OwnerIsPackage),
+		strconv.Itoa(e.SyntaxErrors),
 	}
 	return []byte(strings.Join(fields, "\t"))
 }
 
 func decodeEntry(v []byte) (entry.Entry, error) {
 	fields := strings.Split(string(v), "\t")
-	if len(fields) != 25 {
-		return entry.Entry{}, fmt.Errorf("expected 25 tab-separated fields, got %d", len(fields))
+	if len(fields) != 26 {
+		return entry.Entry{}, fmt.Errorf("expected 26 tab-separated fields, got %d", len(fields))
 	}
 	size, err1 := strconv.ParseInt(fields[10], 10, 64)
 	declCount, err2 := strconv.Atoi(fields[11])
 	line, err3 := strconv.Atoi(fields[12])
 	endLine, err4 := strconv.Atoi(fields[14])
-	if err1 != nil || err2 != nil || err3 != nil || err4 != nil {
-		return entry.Entry{}, fmt.Errorf("malformed Size/DeclCount/Line/EndLine fields: %q", v)
+	syntaxErrors, err5 := strconv.Atoi(fields[25])
+	if err1 != nil || err2 != nil || err3 != nil || err4 != nil || err5 != nil {
+		return entry.Entry{}, fmt.Errorf("malformed Size/DeclCount/Line/EndLine/SyntaxErrors fields: %q", v)
 	}
 	return entry.Entry{
 		Path:           fields[0],
@@ -1414,6 +1416,7 @@ func decodeEntry(v []byte) (entry.Entry, error) {
 		Body:           fields[22],
 		Role:           fields[23],
 		OwnerIsPackage: fields[24] == "1",
+		SyntaxErrors:   syntaxErrors,
 	}, nil
 }
 

@@ -18,7 +18,7 @@ Implemented:
 - `giraffe mcp`, an MCP server whose one tool is `giraffe find`.
 - A local usage log (off with one setting).
 
-**Go, TypeScript and Scala are the languages with a declaration extractor.** Go is read with Go's own `go/parser`; TypeScript (`.ts`, `.mts`, `.cts`, `.d.ts` and `.tsx`) and Scala (`.scala` and `.sc`) are read with tree-sitter. Files in any other language are indexed as files only: a search can find them by path and by the text in them, but giraffe does not read their declarations.
+**Go, TypeScript, Scala and Codebook are the languages with a declaration extractor.** Go is read with Go's own `go/parser`; TypeScript (`.ts`, `.mts`, `.cts`, `.d.ts` and `.tsx`) and Scala (`.scala` and `.sc`) are read with tree-sitter; Codebook (`.cb`) is read with a parser that ANTLR generates from Codebook's grammar. Files in any other language are indexed as files only: a search can find them by path and by the text in them, but giraffe does not read their declarations.
 
 `giraffe --help` lists the commands:
 
@@ -131,7 +131,7 @@ The agent runs `giraffe find <words>`; you rarely type it yourself.
 
 ### Every declaration at once: dump
 
-`giraffe dump` writes everything giraffe knows about the repository's tree to a file: the parse as a ctags-like list, one fact per line, tab-separated, to grep, cut, join or diff. Declarations come only from Go, TypeScript and Scala files; every other file of the tree is still a `file` line, its `read` column saying why it was not parsed.
+`giraffe dump` writes everything giraffe knows about the repository's tree to a file: the parse as a ctags-like list, one fact per line, tab-separated, to grep, cut, join or diff. Declarations come only from Go, TypeScript, Scala and Codebook files; every other file of the tree is still a `file` line, its `read` column saying why it was not parsed.
 
     giraffe dump                      the work tree, as giraffe find sees it
     giraffe dump --rev <revision>     a tag, branch or commit, read from git's objects; nothing is checked out

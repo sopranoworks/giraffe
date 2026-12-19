@@ -10,6 +10,7 @@ import (
 	"sort"
 
 	"github.com/sopranoworks/giraffe/internal/entry"
+	"github.com/sopranoworks/giraffe/internal/lang/codebook"
 	"github.com/sopranoworks/giraffe/internal/lang/exclude"
 	"github.com/sopranoworks/giraffe/internal/lang/file"
 	"github.com/sopranoworks/giraffe/internal/lang/golang"
@@ -80,6 +81,8 @@ var extractionModules = []module{
 		}},
 	{name: "scala", extract: scala.Extract,
 		extensions: scala.Extensions, languageID: func(string) string { return "scala" }},
+	{name: "codebook", extract: codebook.Extract,
+		extensions: codebook.Extensions, languageID: func(string) string { return "codebook" }},
 }
 
 // LanguageIDs maps every extension a language module claims to its LSP

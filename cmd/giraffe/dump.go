@@ -28,15 +28,16 @@ import (
 const dumpHelp = `giraffe dump [--rev <revision>] [-o <file>] [--lang L] [--path P] [--kind K]
 
 Writes everything giraffe knows about this repository's tree to a file:
-the tree-sitter (Go: go/parser) parse as a ctags-like list, one fact per
-line, tab-separated, to grep, cut, join or diff. Declarations come only
-from the files of a language giraffe parses (go, typescript, scala);
-every other file of the tree is still a file line, its read column
-saying it was not parsed and why. Prints the file's path to stdout,
-and nothing else there, so f=$(giraffe dump) is the file; and to
+the parse as a ctags-like list (tree-sitter; Go: go/parser; Codebook:
+ANTLR), one fact per line, tab-separated, to grep, cut, join or diff.
+Declarations come only from the files of a language giraffe parses (go,
+typescript, scala, codebook); every other file of the tree is still a
+file line, its read column saying it was not parsed and why. Prints the
+file's path to stdout, and nothing else there, so f=$(giraffe dump) is the file; and to
 stderr, tab-separated: its line count, the time taken, the files not
 parsed by extension, most first ("not parsed: none" when every file
-was), and how many were excluded.
+was), and how many were excluded; then, when a file read had syntax
+errors, how many there were by extension ("syntax errors: 2 in 1 .cb").
 
   --rev R   the tree of git revision R (a tag, branch or commit), read
             from the repository's objects; nothing is checked out.
@@ -57,20 +58,24 @@ tree are byte-identical. An empty column does not apply to that fact.
   line, end  decl: its extent (end inclusive; line is the doc comment's
              first line when it has one); impl: the implementing type's
              extent; call, use: the site's line (end empty); file: empty
-  lang       go, typescript, scala (empty for a file no module reads)
+  lang       go, typescript, scala, codebook (empty for a file no module
+             reads)
   kind       decl, impl: the language's own word (func, method, field,
              class, case class, object, trait, interface, def, val, var,
-             const, type, property, accessor, member, ...)
+             const, type, property, accessor, member, request, response,
+             enum, element, ...)
   owner      decl: the types it is declared in, outermost first, joined
              by "." (Go: the receiver or struct; TypeScript: the class,
-             interface, enum or namespace); empty at top level; call, use:
+             interface, enum or namespace; Codebook: the message, type,
+             enum or bit set); empty at top level; call, use:
              the declaration the site is in; impl: the implementing type
   name       decl: its name; call: the name called; use: the name used
              without a call; impl: the type implemented or extended, as
              written
   access     decl: as the language writes it — Scala: public, private,
              protected, with [scope]; Go: exported, package; TypeScript:
-             exported, module, public, private, protected
+             exported, module, public, private, protected; Codebook:
+             public
   exported   decl, and file lines of the files giraffe reads: 1 if
              usable from outside its package or module
   params     decl: parameter types, one (…) per parameter list,
@@ -119,7 +124,8 @@ tree are byte-identical. An empty column does not apply to that fact.
 
 impl lines: Go, a type whose methods include an interface's (via says
 where the interface is); Scala, extends and with; TypeScript, extends
-and implements. use lines: Go and Scala; TypeScript records calls only.
+and implements. use lines: Go and Scala; TypeScript records calls
+only; Codebook records neither calls nor uses.
 `
 
 // dumpOptions are dump's own arguments.

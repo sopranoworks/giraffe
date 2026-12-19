@@ -32,11 +32,11 @@ that kind.
 The file's first line names the columns; every other line is one fact,
 tab-separated, an empty column meaning it does not apply:
 
-     1 fact       file | decl | impl | call | use (use lines: Go and Scala; TypeScript has calls only)
+     1 fact       file | decl | impl | call | use (use lines: Go and Scala; TypeScript has calls only; Codebook neither)
      2 path       repository-relative
      3 line       decl: first line (its doc comment's, when it has one); call, use: the site's line
      4 end        decl: last line
-     5 lang       the language: go, typescript, ...
+     5 lang       the language: go, typescript, scala, codebook
      6 kind       the language's own word: func, method, class, interface, type, ...
      7 owner      decl: the types it is declared in, outermost first, joined by "."
                   call, use: the declaration the site is in; impl: the implementing type
