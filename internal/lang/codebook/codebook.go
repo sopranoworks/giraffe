@@ -453,16 +453,17 @@ func (w *walker) bits(n antlr.ParserRuleContext) {
 // message lists a Protocol, Request, Response or Notificaiton, its
 // parameters and, for a request, the fields of its answer. Its own name
 // is the identifier before its [cmdid] or, with none, before its
-// parenthesis; one before that is a header, kept as a position pair on
-// the message and its members. The signature is the whole declaration,
-// the answer included.
+// parenthesis; a header written before it is not kept apart: it is in
+// the signature, the whole declaration, answer included, and owns
+// nothing. The params are owned by the message, and so are the results,
+// each marked with the number of its answer body.
 func (w *walker) message(n antlr.ParserRuleContext) {
 	kw := first(n, cbgrammar.CodebookParserPROTOCOL, cbgrammar.CodebookParserREQUEST,
 		cbgrammar.CodebookParserRESPONSE, cbgrammar.CodebookParserNOTIFICATION)
 	if kw == nil {
 		return
 	}
-	var name, header antlr.Token
+	var name antlr.Token
 	seen := false
 	for _, t := range tokens(n) {
 		if t == kw {
@@ -475,24 +476,17 @@ func (w *walker) message(n antlr.ParserRuleContext) {
 		if ty := t.GetTokenType(); ty == cbgrammar.CodebookParserRBB || ty == cbgrammar.CodebookParserPRB {
 			break
 		}
-		header, name = name, t
+		name = t
 	}
 	if name == nil || name.GetTokenType() != tID {
 		return
 	}
-	if header != nil && header.GetTokenType() != tID {
-		header = nil
-	}
-	var base []entry.Position
-	if header != nil {
-		base = []entry.Position{{Name: "header", Value: ident(header)}}
-	}
 	own := []string{ident(name)}
-	w.add(strings.ToLower(kw.GetText()), name, kw, n.GetStop(), nil, w.sig(kw, n.GetStop()), base)
-	w.params(n, "param", own, base)
+	w.add(strings.ToLower(kw.GetText()), name, kw, n.GetStop(), nil, w.sig(kw, n.GetStop()), nil)
+	w.params(n, "param", own, nil)
 	for _, t := range w.rulesOf(n, "then_response") {
 		for i, b := range w.rulesOf(t, "response_body") {
-			answer := append(append([]entry.Position{}, base...), entry.Position{Name: "answer", Value: strconv.Itoa(i + 1)})
+			answer := []entry.Position{{Name: "answer", Value: strconv.Itoa(i + 1)}}
 			w.params(b, "result", own, answer)
 		}
 	}

@@ -1,6 +1,7 @@
 package codebook
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/sopranoworks/giraffe/internal/entry"
@@ -29,8 +30,8 @@ func ofKind(es []entry.Entry, kind, owner string) []entry.Entry {
 }
 
 // A message is named by the identifier before its [cmdid] or, with no
-// cmdid, before its parenthesis; the one before that is a header, kept
-// as a position pair on the message and on its members. Messages that
+// cmdid, before its parenthesis; the one before that is a header, which
+// is in the signature and is not the message's owner. Messages that
 // share a header are listed under their own names.
 func TestExtract_MessageNamedByItsOwnName(t *testing.T) {
 	const src = `Package w.x
@@ -81,12 +82,15 @@ Response WidgetHead WidgetNoCmd(id: Int)
 			t.Errorf("%s %s is not listed (%v)", c.kind, c.name, names(es))
 			continue
 		}
-		if pair(*m, "header") != c.header {
-			t.Errorf("%s: header %q, want %q", c.name, pair(*m, "header"), c.header)
+		if got := strings.Contains(m.Signature, c.header+" "+c.name); c.header != "" && !got {
+			t.Errorf("%s: signature %q lacks the header %q", c.name, m.Signature, c.header)
+		}
+		if m.OwnerPath() != "" {
+			t.Errorf("%s: owner %q, want none", c.name, m.OwnerPath())
 		}
 		ps := ofKind(es, "param", c.name)
-		if len(ps) != 1 || ps[0].Name != c.param || pair(ps[0], "header") != c.header {
-			t.Errorf("%s: params %v, want %s with header %q", c.name, names(ps), c.param, c.header)
+		if len(ps) != 1 || ps[0].Name != c.param || ps[0].OwnerPath() != c.name {
+			t.Errorf("%s: params %v, want %s owned by the message", c.name, names(ps), c.param)
 		}
 	}
 }
@@ -186,5 +190,57 @@ func TestExtract_EmbeddedType(t *testing.T) {
 	}
 	if e := got["Gadget/Widget"]; e.Line != 5 || e.EndLine != 5 {
 		t.Errorf("embed lines %d-%d, want 5-5", e.Line, e.EndLine)
+	}
+}
+
+// A message written with a header is not a member of it: the header is
+// in the signature, the message has no owner and no position pair beyond
+// its package, its params and results are owned by the message, and a
+// result carries the number of its answer alone.
+func TestExtract_HeaderIsNoOwner(t *testing.T) {
+	const src = `Package w
+
+Request WidgetHead WidgetPool[1](id: Int) : Idle => WidgetReply(size: Int) | WidgetFail(code: Int)
+
+Response WidgetHead WidgetAnswer[2](id: Int)
+
+Notificaiton WidgetHead WidgetGone[3](id: Int)
+`
+	es, _, errs := extract("w.cb", "p", []byte(src))
+	if errs != 0 {
+		t.Fatalf("%d syntax errors", errs)
+	}
+	pairs := func(e entry.Entry) string {
+		var s []string
+		for _, p := range e.Position {
+			s = append(s, p.Name)
+		}
+		return strings.Join(s, ",")
+	}
+	for _, name := range []string{"WidgetPool", "WidgetAnswer", "WidgetGone"} {
+		m := byName(es)[name+"/"]
+		if m.OwnerPath() != "" || m.Member() {
+			t.Errorf("%s: owner %q, member %v, want neither", name, m.OwnerPath(), m.Member())
+		}
+		if got := pairs(m); got != "package" {
+			t.Errorf("%s: position pairs %q, want package alone", name, got)
+		}
+		if !strings.Contains(m.Signature, "WidgetHead "+name) {
+			t.Errorf("%s: signature %q lacks the header", name, m.Signature)
+		}
+		for _, k := range []string{"param", "result"} {
+			for _, e := range ofKind(es, k, name) {
+				if e.OwnerPath() != name {
+					t.Errorf("%s %s: owner %q, want %q", k, e.Name, e.OwnerPath(), name)
+				}
+				want := "package,type"
+				if k == "result" {
+					want += ",answer"
+				}
+				if got := pairs(e); got != want {
+					t.Errorf("%s %s: position pairs %q, want %q", k, e.Name, got, want)
+				}
+			}
+		}
 	}
 }

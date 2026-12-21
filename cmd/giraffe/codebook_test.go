@@ -66,3 +66,45 @@ func TestCodebook_FindAndDump(t *testing.T) {
 		}
 	}
 }
+
+// A request written with a header is not a member of it: find lists no
+// request among the members of the header, and dump gives the requests no owner.
+func TestCodebook_HeaderOwnsNothing(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "w.cb"), []byte("Package w\n\n"+
+		"RequestHeader WidgetHead { id: Int } => WidgetTail { status: Int }\n\n"+
+		"Request WidgetHead WidgetPool[1](id: Int) : Idle => WidgetReply(size: Int)\n\n"+
+		"Request WidgetHead WidgetMove[2](to: Int) : Idle => WidgetReply(size: Int)\n"), 0o644)
+
+	code, page := runIn(t, dir, "find", "WidgetHead")
+	if code != 0 || !strings.Contains(page, "name:WidgetHead ") {
+		t.Fatalf("find WidgetHead: exit %d:\n%s", code, page)
+	}
+	for _, l := range strings.Split(page, "\n") {
+		if strings.Contains(l, "members:") && (strings.Contains(l, "WidgetPool") || strings.Contains(l, "WidgetMove")) {
+			t.Errorf("find WidgetHead lists requests as members of the header: %q", l)
+		}
+	}
+
+	code, out, errOut := runIn2(t, dir, "dump")
+	if code != 0 {
+		t.Fatalf("dump: exit %d: %s %s", code, out, errOut)
+	}
+	b, err := os.ReadFile(strings.TrimSpace(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for _, l := range strings.Split(string(b), "\n") {
+		c := strings.Split(l, "\t")
+		if len(c) > 7 && c[0] == "decl" && c[5] == "request" {
+			seen++
+			if c[6] != "" {
+				t.Errorf("request %s has owner %q, want none", c[7], c[6])
+			}
+		}
+	}
+	if seen != 2 {
+		t.Errorf("%d request rows, want 2", seen)
+	}
+}
